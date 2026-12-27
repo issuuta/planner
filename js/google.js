@@ -142,7 +142,7 @@ async function pull(src, id, from, to, extra) {
   // 이 기간에 있어야 하는데 오지 않은 일정은 구글에서 지워진 것이다 (시간대 차이로 끝이 걸치는 하루씩은 빼고 본다)
   const lo = addDays(from, 1), hi = addDays(to, -1);
   for (const r of [...S.recs.values()]) if (r.src === src && r.b && r.gid && !seen.has(r.gid) && (src === 'cal' || r.cal === id)) {
-    const d = typeof r.b.s === 'string' ? r.b.s : ymd(new Date(r.b.s)); if (d >= lo && d < hi) n += lost(r.key);
+    const day = v => typeof v === 'string' ? v : ymd(new Date(v)); if (day(r.b.s) < hi && day(r.b.e) > lo) n += lost(r.key);
   }
   return n;
 }

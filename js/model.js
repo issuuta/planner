@@ -20,11 +20,12 @@ export function saveSettings(patch) {
 }
 
 // ---- 모으기 ----
+const LONG = 400; // 여러 날 일정은 이만큼까지 날마다 보여 준다
 let iv = -1, map = null;
 const blank = () => ({ record: null, say: '', diary: '', items: [], blocks: [], allday: [], holiday: '', pen: '', stamps: [] });
 function build() {
   if (iv === S.rev()) return map;
-  map = new Map(); map.undated = []; map.ddays = []; map.habits = new Map(); iv = S.rev();
+  map = new Map(); map.undated = []; map.ddays = []; map.bars = []; map.habits = new Map(); iv = S.rev();
   const day = d => map.get(d) || map.set(d, blank()).get(d);
   const { cats } = settings();
   const item = (d, x) => {
@@ -56,16 +57,21 @@ function build() {
       }
       const m = parseLine(f.title);
       if (m) item(d, { ...m, key: r.key, line: 'title', ro });
-      else for (let i = 0, n = Math.min(62, Math.max(1, daysBetween(f.s, f.e))); i < n; i++) day(addDays(d, i)).allday.push({ key: r.key, t: p.t || '(제목 없음)', k: p.k, ro, first: i === 0 });
+      else {
+        const n = Math.max(1, daysBetween(f.s, f.e)), b = { key: r.key, t: p.t || (p.tag ? catName(p.k) : '(제목 없음)'), k: p.k, ro, n };
+        for (let i = 0; i < Math.min(LONG, n); i++) day(addDays(d, i)).allday.push({ ...b, i, first: i === 0 });
+        if (n > 1) map.bars.push({ ...b, from: d, to: addDays(d, n - 1) });
+      }
       if (!ro) parseRecord(f.desc).items.forEach(i => item(d, { ...i, key: r.key }));
       continue;
     }
     let d = homeDay(f.s);
-    const auto = p.tag && (!p.t || p.t === catName(p.k)), first = d, meal = p.tag && p.k === MEAL;
-    for (let n = 0; n < 15; n++, d = addDays(d, 1)) {
+    const auto = p.tag && (!p.t || p.t === catName(p.k)), first = d, meal = p.tag && p.k === MEAL, long = f.e - f.s >= 864e5; // 하루를 넘게 이어지는 일정은 달과 주에서 막대로 잇는다
+    if (long) map.bars.push({ key: r.key, t: p.t || (p.tag ? catName(p.k) : '(제목 없음)'), k: p.k, ro, from: ymd(new Date(f.s)), to: ymd(new Date(f.e - 1)) });
+    for (let n = 0; n < LONG; n++, d = addDays(d, 1)) {
       const s = minute(d, f.s), e = Math.max(minute(d, f.e), s + 5);
       if (e <= D0) break;
-      day(d).blocks.push({ key: r.key, s: Math.max(s, D0), e: Math.min(e, D1), rs: s, re: e, k: p.k, meal, t: p.t || (p.tag ? catName(p.k) : '(제목 없음)'), auto, ro, tag: p.tag, repeat: !!r.repeat, own: !ro && !r.repeat && d === first && e <= D1 });
+      day(d).blocks.push({ key: r.key, s: Math.max(s, D0), e: Math.min(e, D1), rs: s, re: e, k: p.k, meal, long, t: p.t || (p.tag ? catName(p.k) : '(제목 없음)'), auto, ro, tag: p.tag, repeat: !!r.repeat, own: !ro && !r.repeat && d === first && e <= D1 });
       if (e <= D1) break;
     }
   }
@@ -74,11 +80,25 @@ function build() {
     o.items.sort((a, b) => a.type === 'todo' && b.type === 'todo' && a.line === 'task' && b.line === 'task' ? (a.pos < b.pos ? -1 : 1) : 0);
   }
   map.undated.sort((a, b) => a.pos < b.pos ? -1 : 1);
+  map.bars.sort((a, b) => a.from < b.from ? -1 : a.from > b.from ? 1 : a.to > b.to ? -1 : a.to < b.to ? 1 : a.key < b.key ? -1 : 1);
   return map;
 }
 const EMPTY = blank();
 export const day = d => build().get(d) || EMPTY;
 export const of = (d, type) => day(d).items.filter(i => i.type === type);
+// 한 줄(한 주)에 걸치는 여러 날 일정: 몇 번째 칸부터 몇 칸, 몇 번째 층인지. 층이 lanes를 넘으면 그 날들의 '더 있음'으로 센다
+export function bars(from, len, lanes) {
+  const to = addDays(from, len - 1), top = Array(len).fill(0), over = Array(len).fill(0), used = [], list = [];
+  for (const b of build().bars) {
+    if (b.from > to || b.to < from) continue;
+    const a = Math.max(0, daysBetween(from, b.from)), z = Math.min(len - 1, daysBetween(from, b.to));
+    let l = 0; while (used[l]?.some(([x, y]) => x <= z && y >= a)) l++;
+    if (l >= lanes) { for (let i = a; i <= z; i++) over[i]++; continue; }
+    (used[l] ||= []).push([a, z]); for (let i = a; i <= z; i++) top[i] = Math.max(top[i], l + 1);
+    list.push({ ...b, at: a, len: z - a + 1, lane: l, open: b.from >= from, shut: b.to <= to });
+  }
+  return { list, top, over };
+}
 export const undated = () => build().undated;
 export const month = (d, type) => { const m = d.slice(0, 7), out = []; for (let i = 1; i <= monthDays(d); i++) out.push(...of(`${m}-${pad(i)}`, type)); return out; };
 export const ddays = from => build().ddays.filter(x => x.day >= from).sort((a, b) => a.day < b.day ? -1 : 1);
@@ -146,7 +166,13 @@ export function moveTodo(x, d) {
 }
 
 // ---- 시간표 ----
-export const editBlock = (key, day0, { s, e, k, t, desc }) => S.put(key, { title: writeTitle(k, t), s: at(day0, s), e: at(day0, e), ...(desc != null && { desc }) });
+// 종일이면 s, e는 날짜(e는 끝난 다음 날), 시간이 있으면 때. 이름과 색을 그대로 두면 구글에 적힌 제목도 건드리지 않는다
+export function saveEvent(key, { s, e, k, t, desc }) {
+  if (!key) return S.create('cal', { title: writeTitle(k, t), desc: desc || '', s, e }).key;
+  const r = S.recs.get(key), p = parseTitle(r.f.title, settings().cats, r.color), same = p.k === k && (p.t || (p.tag ? catName(p.k) : '')) === t;
+  S.put(key, { ...(!same && { title: writeTitle(k, t) }), s, e, ...(desc != null && { desc }) }); return key;
+}
+export function titleOf(r) { const p = parseTitle(r.f.title, settings().cats, r.color), auto = p.tag && (!p.t || p.t === catName(p.k)); return { k: p.k, auto, t: p.t || (p.tag ? catName(p.k) : '') }; }
 const mk = (d, s, e, title, desc = '') => S.create('cal', { title, desc, s: at(d, s), e: at(d, e) });
 export function erase(d, s, e, keep) { // 다른 캘린더의 일정, 되풀이 일정, 날을 넘는 일정은 건드리지 않는다
   S.batch(() => {
@@ -171,14 +197,14 @@ export function paint(d, s, e, k, t = '') {
     return mk(d, from, to, writeTitle(k, names)).key;
   });
 }
-const counted = list => list.filter(b => b.tag && b.k !== REST && b.k !== MEAL);
+const counted = list => list.filter(b => b.tag && !b.long && b.k !== REST && b.k !== MEAL);
 export function total(list) {
   let sum = 0, end = D0;
   for (const b of counted(list)) { const a = Math.max(b.s, end); if (b.e > a) { sum += b.e - a; end = b.e; } }
   return sum;
 }
 export function byColor(lists) { const o = {}; for (const l of lists) for (const b of counted(l)) o[b.k] = (o[b.k] || 0) + b.e - b.s; return o; }
-export function byColorAll(list) { const o = {}; for (const b of list) if (b.tag && b.k !== MEAL) o[b.k] = (o[b.k] || 0) + b.e - b.s; return o; }
+export function byColorAll(list) { const o = {}; for (const b of list) if (b.tag && !b.long && b.k !== MEAL) o[b.k] = (o[b.k] || 0) + b.e - b.s; return o; }
 export function lanes(list) { // 겹친 일정은 칸을 나눠 그린다
   const out = []; let g = [], end = -1;
   const close = () => { const n = Math.min(3, Math.max(1, ...g.map(b => b.lane + 1))); g.forEach(b => { b.lanes = n; b.lane = Math.min(b.lane, n - 1); }); g = []; };

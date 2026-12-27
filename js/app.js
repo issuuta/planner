@@ -4,7 +4,7 @@ import * as M from './model.js';
 import * as G from './google.js';
 import * as V from './views.js';
 import { writeTitle, mergeText, MEAL } from './syntax.js';
-import { today, addDays, addMonths, isDate, parse } from './dates.js';
+import { today, addDays, addMonths, isDate, parse, daysBetween, ymd, pad, weekStart } from './dates.js';
 
 const app = document.getElementById('app'), dlg = document.getElementById('dlg'), toastEl = document.getElementById('toast');
 const root = document.documentElement;
@@ -26,9 +26,11 @@ function layout() {
 }
 
 // ---- 주소 ----
-function route() {
+// 새로 열면 늘 이번 달. 같은 탭에서 새로 고침하거나 앞뒤로 갈 때만 보던 곳을 이어 보여 준다
+function route(start) {
   const m = /^#(month|week|day)-(\d{4}-\d\d-\d\d)$/.exec(location.hash);
-  if (m && isDate(m[2])) { st.view = m[1]; st.date = m[2]; } else if (innerWidth < 700) st.view = 'day';
+  let back = !start; try { back ||= !!sessionStorage.getItem('planner-tab'); sessionStorage.setItem('planner-tab', 1); } catch (_) {}
+  if (back && m && isDate(m[2])) { st.view = m[1]; st.date = m[2]; } else { st.view = 'month'; st.date = today(); if (m) try { history.replaceState(null, '', location.pathname + location.search); } catch (_) {} }
 }
 function go(view, date) {
   st.view = view; st.date = date; st.on = '';
@@ -91,25 +93,41 @@ function find(refText) {
   const same = pool.filter(x => x.type === type && x.key === key && x.t === t);
   return same.find(x => x.line === line) || same[0];
 }
-function blockForm(b) {
-  const day = b.day, f = b.key ? S.recs.get(b.key).f : { desc: '' };
-  open(V.blockSheet(b, f, S.recs.get(b.key)?.link), { b, ok() {
-    const [h1, m1] = val('b-s').split(':').map(Number), [h2, m2] = val('b-e').split(':').map(Number);
-    if ([h1, m1, h2, m2].some(Number.isNaN)) return err('시작과 끝 시간을 넣어 주세요');
-    let s = h1 * 60 + m1, e = h2 * 60 + m2; if (s < M.D0) s += 1440; while (e <= s) e += 1440; if (b.re - b.rs > 1440) e += Math.floor((b.re - b.rs) / 1440) * 1440;
-    const k = ctx.b.k, t = val('b-t') || (k ? M.catName(k) : '');
+// 일정 한 건을 넣거나 고치는 창. b: { key, all(종일), from, to(마지막 날), s, e('HH:MM'), k, t, auto, ro, repeat }
+const hhmm = ms => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const newBlock = (d, s, e) => { const a = M.at(d, s), z = M.at(d, e); eventForm({ from: ymd(new Date(a)), to: ymd(new Date(z)), s: hhmm(a), e: hhmm(z), k: 0, t: '' }); };
+function openEvent(key) {
+  const r = S.recs.get(key); if (!r || r.gone) return;
+  const f = r.f, p = M.titleOf(r), all = typeof f.s === 'string', base = { key, k: p.k, t: p.t, auto: p.auto, ro: r.src === 'main', repeat: !!r.repeat, desc: f.desc, link: r.link };
+  eventForm(all ? { ...base, all, from: f.s, to: f.e > f.s ? addDays(f.e, -1) : f.s } : { ...base, from: ymd(new Date(f.s)), to: ymd(new Date(f.e)), s: hhmm(f.s), e: hhmm(f.e) });
+}
+// 지금 펼쳐 둔 첫날과 마지막 날
+const span = () => { const a = st.view === 'month' ? st.date.slice(0, 7) + '-01' : st.view === 'week' ? weekStart(st.date, st.first) : st.date; return [a, st.view === 'month' ? addDays(addMonths(a, 1), -1) : addDays(a, st.view === 'week' ? 6 : st.mode === 'spread' ? 1 : 0)]; };
+const shows = (from, to = from) => { const [a, z] = span(); return from <= z && to >= a; };
+function eventForm(b) {
+  open(V.eventSheet(b), { b, ok() {
+    const all = dlg.querySelector('#b-all').checked, from = val('b-ds'), k = ctx.b.k, t = val('b-t') || (k ? M.catName(k) : '') || (b.key && !b.k ? b.t : ''); let to = val('b-de');
     if (!t) return err('이름을 적거나 색을 골라 주세요');
-    if (b.key) M.editBlock(b.key, day, { s, e, k, t, desc: dlg.querySelector('#b-d').value });
-    else S.create('cal', { title: writeTitle(k, t), desc: dlg.querySelector('#b-d').value, s: M.at(day, s), e: M.at(day, e) });
-    close();
+    if (!isDate(from) || !isDate(to)) return err('시작과 끝 날짜를 골라 주세요');
+    if (to < from) return err('끝나는 날이 시작하는 날보다 빨라요');
+    let s = from, e = addDays(to, 1);
+    if (!all) {
+      const on = (d, v) => { const m = /^(\d\d):(\d\d)/.exec(v); return m ? M.at(d, m[1] * 60 + +m[2]) : NaN; };
+      s = on(from, val('b-s')); e = on(to, val('b-e')); if (Number.isNaN(s + e)) return err('시작과 끝 시간을 넣어 주세요');
+      if (e <= s && to === from) e = on(addDays(to, 1), val('b-e')); // 밤 11시부터 1시까지처럼 적으면 다음 날 끝나는 것으로 본다
+      if (e <= s) return err('끝이 시작보다 빨라요');
+    }
+    M.saveEvent(b.key, { s, e, k, t, desc: dlg.querySelector('#b-d').value });
+    close(); if (!shows(from, to)) go(st.view, from);
   } });
+  if (!b.key && !b.ro && !globalThis.matchMedia?.('(pointer: coarse)').matches) setTimeout(() => dlg.querySelector('#b-t')?.focus(), 30);
 }
 const problems = {
   noid: '구글 로그인용 ID가 아직 들어 있지 않아요.', popup_failed_to_open: '구글 창이 열리지 않았어요. 팝업 차단을 풀고 다시 눌러 주세요.', popup_closed: '구글 창이 닫혀서 연결하지 않았어요.',
   access_denied: '구글에서 허용하지 않아 연결하지 않았어요.', offline: '인터넷 연결을 확인하고 다시 눌러 주세요.',
 };
 const tell = t => { if (V.gated()) { close(); gate.note = t; render(); } else if (dlg.open) settings(t); else toast(t); };
-const joined = (n, first) => toast(n && first ? `연결했어요. 적어 둔 기록 ${n}건을 구글로 옮기고 있어요` : '구글 캘린더와 연결했어요');
+const joined = (n, first) => { if (first) go('month', today()); toast(n && first ? `연결했어요. 적어 둔 기록 ${n}건을 구글로 옮기고 있어요` : '구글 캘린더와 연결했어요'); };
 async function connect(o = {}) {
   const x = V.inApp(); if (x) return tell(`${x.name} 안에서는 구글이 로그인을 막아요. 사파리나 크롬에서 이 주소를 열어 주세요.`);
   const n = S.waiting(), first = !G.linked();
@@ -179,11 +197,10 @@ const acts = {
   'habit-new': () => ask('습관 더하기', [{ id: 't', label: '이름', value: '', ph: '물 2L', max: 30 }], '더하기', () => { const t = val('t'), h = M.settings().habits; if (!t) return err('이름을 적어 주세요'); if (h.includes(t)) return err('이미 있는 습관이에요'); M.saveSettings({ habits: [...h, t] }); close(); }),
   'habit-del': b => { M.saveSettings({ habits: M.settings().habits.filter(h => h !== b.dataset.name) }); settings('습관 목록에서 뺐어요. 이미 한 날의 기록은 그대로 남아요.'); },
   color: b => { ctx.color(+b.dataset.k); close(); }, bcolor: b => { ctx.b.k = +b.dataset.k; dlg.querySelectorAll('.pick button').forEach(x => x.setAttribute('aria-pressed', x === b)); },
-  'time-new'(b) { const n = new Date(), h = b.dataset.day === today() ? Math.min(23, Math.max(6, n.getHours())) : 9; blockForm({ day: b.dataset.day, rs: h * 60, re: h * 60 + 60, k: 0, t: '', auto: true }); },
+  'time-new'(b) { const n = new Date(), h = b.dataset.day === today() ? Math.min(23, Math.max(6, n.getHours())) : 9; newBlock(b.dataset.day, h * 60, h * 60 + 60); },
+  'event-new'() { const t = today(), d = st.view === 'day' ? act() : shows(t) ? t : st.view === 'week' ? weekStart(st.date, st.first) : st.date.slice(0, 7) + '-01'; eventForm({ all: true, from: d, to: d, k: 0, t: '' }); },
   'b-del'() { S.del(ctx.b.key); close(); toast('지웠어요', true); },
-  'open-event'(b) { const r = S.recs.get(b.dataset.key), x = M.day(b.dataset.day).allday.find(a => a.key === b.dataset.key); if (!r) return; if (x?.ro) return toast(LOCKED); open(V.menuSheet(r.f.title, [['e-edit', '고치기'], ['e-del', '지우기', 'danger']]), { key: r.key }); },
-  'e-edit'() { const r = S.recs.get(ctx.key); ask('종일 일정 고치기', [{ id: 't', label: '이름', value: r.f.title }], '저장', () => { if (!val('t')) return err('이름을 적어 주세요'); S.put(r.key, { title: val('t') }); close(); }); },
-  'e-del'() { S.del(ctx.key); close(); toast('지웠어요', true); },
+  'open-event': b => openEvent(b.dataset.key),
   ok: () => ctx?.ok?.(),
   first: b => { st.first = +b.dataset.v; pref('first', st.first); render(); settings(); }, font: b => { st.plain = b.dataset.v; pref('plain', st.plain); render(); settings(); },
   export: save, import: () => dlg.querySelector('#file').click(),
@@ -254,6 +271,8 @@ dlg.addEventListener('input', e => { if (e.target.id === 'q') dlg.querySelector(
 dlg.addEventListener('change', e => {
   const x = e.target;
   if (x.dataset.cat) { const v = x.value.replace(/[\[\]=\n]/g, '').trim(); if (v) M.saveSettings({ cats: { ...M.settings().cats, [x.dataset.cat]: v } }); }
+  if (x.id === 'b-all') dlg.querySelector('.ev').classList.toggle('allday', x.checked);
+  if (x.id === 'b-ds' && isDate(x.value)) { const e = dlg.querySelector('#b-de'), was = x.dataset.was; if (isDate(e.value) && isDate(was)) e.value = addDays(x.value, Math.max(0, daysBetween(was, e.value))); x.dataset.was = x.value; } // 시작을 옮기면 며칠짜리인지는 그대로 둔다
   if (x.id === 'file' && x.files[0]) load(x.files[0]);
 });
 dlg.addEventListener('keydown', async e => {
@@ -276,7 +295,6 @@ document.addEventListener('pointerdown', () => { swallow = false; }, true);
 document.addEventListener('click', e => { if (swallow && e.detail) { swallow = false; e.preventDefault(); e.stopPropagation(); } }, true);
 const minuteAt = (six, x) => { const r = six.getBoundingClientRect(); return six.dataset.h * 60 + Math.min(5, Math.max(0, Math.floor((x - r.left) / r.width * 6))) * 10; };
 const marking = () => st.view === 'day' && st.tool !== null && st.tool !== 't' && st.tool !== MEAL;
-const openBlock = (d, key) => { const b = M.day(d).blocks.find(b => b.key === key); if (!b) return; const y = { ...b, day: d }; while (y.rs < M.D0) { y.day = addDays(y.day, -1); y.rs += 1440; y.re += 1440; } blockForm(y); };
 app.addEventListener('pointerdown', e => {
   const page = e.target.closest?.('.page.day'); if (page && page.dataset.day !== act()) { st.on = page.dataset.day; const i = app.querySelector('.ink i'); if (i) i.style.background = M.penColor(st.on); }
   if (st.tool === null || e.button) return;
@@ -289,7 +307,7 @@ app.addEventListener('click', e => { // 펜을 들지 않았을 때: 일정을 �
   const f = marking() && e.target.closest?.('.row .tx')?.querySelector('[data-edit=todo]'); if (f) { const x = find(f.dataset.ref); if (x) brush(x); return; }
   const six = e.target.closest?.('.tt:not(.mini) .six'); if (!six || st.tool !== null) return;
   const d = six.closest('.tt').dataset.day, key = e.target.closest('.seg')?.dataset.key;
-  if (key) openBlock(d, key); else blockForm({ day: d, rs: six.dataset.h * 60, re: six.dataset.h * 60 + 60, k: 0, t: '', auto: true });
+  if (key) openEvent(key); else newBlock(d, six.dataset.h * 60, six.dataset.h * 60 + 60);
 });
 addEventListener('pointermove', e => {
   if (!paint || e.pointerId !== paint.id) return;
@@ -298,9 +316,9 @@ addEventListener('pointermove', e => {
 });
 addEventListener('pointerup', e => {
   if (!paint || e.pointerId !== paint.id) return; const p = paint; paint = null; clearPreview();
-  if (p.key && !p.moved && st.tool) { swallow = true; return openBlock(p.day, p.key); }
+  if (p.key && !p.moved && st.tool) { swallow = true; return openEvent(p.key); }
   const s = Math.min(p.a, p.z); let z = Math.max(p.a, p.z) + 10;
-  if (st.tool === 't') { swallow = true; if (z - s < 30) z = s + 60; blockForm({ day: p.day, rs: s, re: z, k: 0, t: '', auto: true }); }
+  if (st.tool === 't') { swallow = true; if (z - s < 30) z = s + 60; newBlock(p.day, s, z); }
   else if (st.tool === MEAL) { if (!p.moved) z = Math.min(M.D1, s + 60); M.paint(p.day, s, z, MEAL, s < 600 ? '아침' : s < 960 ? '점심' : s < 1320 ? '저녁' : '야식'); }
   else if (st.tool) M.paint(p.day, s, z, st.tool); else M.erase(p.day, s, z);
   if (stale) render();
@@ -351,7 +369,7 @@ let last = today();
 setInterval(() => { if (document.hidden) return; if (today() !== last) { if (st.date === last) st.date = today(); last = today(); } if (!editing() && !paint && !dlg.open) render(); G.soon(0); }, 60e3);
 
 if (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent))) document.querySelector('meta[name=viewport]')?.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover'); // 아이폰은 글자를 누를 때 화면이 커지는 것만 막히고, 손으로 키우기는 된다
-await S.open(); route();
+await S.open(); route(true);
 if (CONFIG.sample && !S.meta.seeded && !S.recs.size) { const { fill } = await import('./sample.js'); typing = true; fill(); typing = false; S.forgetUndo(); S.meta.seeded = S.meta.sample = 1; S.saveMeta(); }
 render(); if (!closed && !G.linked() && !pref('hello')) { pref('hello', 1); open(V.helloSheet()); }
 G.boot(); G.warm(); G.lookAt(st.date);
