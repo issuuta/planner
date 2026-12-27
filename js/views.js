@@ -1,0 +1,208 @@
+import * as S from './store.js';
+import * as M from './model.js';
+import * as G from './google.js';
+import { COLORS, MEAL, PENS } from './syntax.js';
+import { parse, today, addDays, weekStart, WEEK, dow, dday, monthDays, pad, daysBetween } from './dates.js';
+import { APP, VERSION } from '../config.js';
+
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const DAY = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+// 아이콘은 모두 직접 그린 선 그림
+const P = {
+  left: 'M14.5 5.5L8 12l6.5 6.5', right: 'M9.5 5.5L16 12l-6.5 6.5', search: 'M10.8 4.8a6 6 0 1 1 0 12 6 6 0 0 1 0-12zM15.2 15.2l4.3 4.3',
+  undo: 'M8.5 6L5 9.5 8.5 13M5.5 9.5H14a5 5 0 0 1 0 10h-3.5', redo: 'M15.5 6L19 9.5 15.5 13M18.5 9.5H10a5 5 0 0 0 0 10h3.5',
+  month: 'M5 6.5h14v13H5zM5 10.5h14M9 4.5v4M15 4.5v4M9 14h.01M12 14h.01M15 14h.01M9 17h.01M12 17h.01', week: 'M4.5 6h15v12h-15zM9.5 6v12M14.5 6v12', day: 'M7 4.5h7.5L18 8v11.5H7zM14 4.5V8.5h4M9.8 12h5.4M9.8 15.5h5.4',
+  side: 'M4.5 6h15v12h-15zM14 6v12', x: 'M7 7l10 10M17 7L7 17', plus: 'M12 6v12M6 12h12', link: 'M10.2 13.8l3.6-3.6M9.4 10.6l-2 2a2.9 2.9 0 0 0 4.1 4.1l2-2M14.6 13.4l2-2a2.9 2.9 0 0 0-4.1-4.1l-2 2',
+  text: 'M6 18.5h12M8.2 15.2l.7-2.8 6.8-6.8 2.1 2.1-6.8 6.8z', deco: 'M12 4.8l1.9 4.6 4.9.4-3.7 3.2 1.1 4.8-4.2-2.6-4.2 2.6 1.1-4.8-3.7-3.2 4.9-.4z', pens: 'M7 19.5l1-4L16.5 7l3 3L11 18.5zM14.5 9l3 3',
+  set: 'M12 9.200a2.800 2.800 0 1 1 0 5.600 2.800 2.800 0 0 1 0-5.600zM10.700 4.500h2.600l.5 2.100 1.700.7 1.900-1.100 1.800 1.800-1.100 1.900.7 1.700 2.100.5v2.600l-2.100.5-.7 1.700-.1-.1 1.200 2-1.800 1.800-1.900-1.100-1.700.7-.5 2.100h-2.600l-.5-2.100-1.700-.7-1.900 1.100-1.800-1.800 1.100-1.900-.7-1.700-2.100-.5v-2.600l2.100-.5.7-1.700-1.100-1.900 1.800-1.800 1.900 1.100 1.700-.7z', more: 'M6 12h.01M12 12h.01M18 12h.01',
+};
+export const icon = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+const FORK = '<svg class="fork" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.4"/><path d="M8 6.8v3.4a1.900 1.900 0 0 0 3.800 0V6.800M9.900 6.800V17.200M15.600 17.200V6.800q-2 1.400-2 5h2"/></svg>';
+const MARK = { done: '<circle cx="10" cy="10" r="5.6"/>', half: '<path d="M10 4.400l5.900 10.400H4.100z"/>', moved: '<path d="M3.800 10h12M11.400 5.600l4.500 4.400-4.500 4.400"/>', '': '' };
+const mark = st => `<svg class="mk" viewBox="0 0 20 20" aria-hidden="true">${MARK[st] || ''}</svg>`;
+const SAY = { done: '했어요', half: '조금 했어요', moved: '다른 날로 옮겼어요', '': '아직' };
+const marker = k => `<svg class="mkr k${k}" viewBox="0 0 60 18" aria-hidden="true"><path class="c" d="M2.500 7.200L11 2h18v14H11l-8.500-5.200q-1.400-1.800 0-3.600z"/><path class="g" d="M13 5h13" /><path class="w" d="M29 1.400h25a4 4 0 0 1 4 4v7.200a4 4 0 0 1-4 4H29z"/><path class="c" d="M33 1.400h4v15.200h-4z"/></svg>`;
+const hm = (m, big) => { const h = Math.floor(m / 60), r = m % 60, u = t => big ? `<small>${t}</small>` : t; return `${h ? h + u('H') : ''}${h && r && !big ? ' ' : ''}${r || !h ? r + u('M') : ''}`; };
+const tone = d => M.day(d).holiday || dow(d) === 0 ? 'sun' : dow(d) === 6 ? 'sat' : '';
+export const ref = (x, d) => esc(JSON.stringify([d || '', x.type, x.key, x.line, x.t]));
+const lab = (t, cls, act, d) => `<div class="lab ${cls}">${act ? `<button data-act="${act}" data-day="${d}">${t}<i></i></button>` : `<span>${t}</span>`}</div>`;
+const URLRE = /https?:\/\/[^\s<]+[^\s<.,)]/;
+const host = u => u.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '').slice(0, 26);
+
+// ---- 하루 한 쪽 ----
+function row(x0, d, showCat) {
+  const x = M.todoOf(x0), r = ref(x0, d);
+  return `<li class="row ${x.st} ${x.k ? 'k' + x.k : ''}"><button class="cat" data-act="todo-menu" data-ref="${r}" aria-label="분류 바꾸기">${showCat && x.k ? esc(M.catName(x.k)) : ''}</button><div class="tx">${x.st === 'done' && x.k ? `<span class="mir" aria-hidden="true">${esc(x.t)}</span>` : ''}<input class="ln" id="t-${x.key}-${x.line}" data-edit="todo" data-ref="${r}" value="${esc(x.t)}" title="${esc(x.t)}" aria-label="할 일" autocomplete="off" ${x0.ro ? 'readonly' : ''}></div><button class="box" data-act="status" data-ref="${r}" aria-label="${esc(x.t)}: ${SAY[x.st]}">${mark(x.st)}</button></li>`;
+}
+export function rows(d, min) {
+  const o = M.day(d), t = o.items.filter(i => i.type === 'todo'); let last = null, out = '', n = 0;
+  for (const b of o.allday) { n++; out += `<li class="row ev ${b.k ? 'k' + b.k : ''}"><span class="cat">종일</span><button class="tx" data-act="open-event" data-key="${b.key}" data-day="${d}"><span class="ln">${esc(b.t)}</span></button><span></span></li>`; }
+  for (const x of t) { const k = M.todoOf(x).k; out += row(x, d, k !== last); last = k; n++; }
+  out += `<li class="row add"><span class="cat"></span><div class="tx"><input class="ln" id="add-todo-${d}" data-add="todo|${d}" placeholder="할 일 적기" aria-label="할 일 적기" enterkeyhint="done" autocomplete="off"></div><span class="box"></span></li>`; n++;
+  for (; n < min; n++) out += `<li class="row"><span class="cat"></span><label class="tx" for="add-todo-${d}"></label><span class="box"></span></li>`;
+  return out;
+}
+export function timetable(d, mini) {
+  const list = M.lanes(M.day(d).blocks), now = new Date(), nm = now.getHours() * 60 + now.getMinutes();
+  const nowAt = d === today() && nm >= M.D0 ? nm : d === addDays(today(), -1) && nm < M.D0 ? nm + 1440 : -1;
+  let out = '';
+  for (let h = 6; h < 30; h++) {
+    const a = h * 60, z = a + 60;
+    const segs = list.filter(b => b.s < z && b.e > a).map(b => {
+      const s = Math.max(b.s, a), e = Math.min(b.e, z), first = b.s >= a || h === 6, end = b.e <= z, pos = `left:${(s - a) / .6}%;width:${(e - s) / .6}%;top:${b.lane * 100 / b.lanes}%;height:${100 / b.lanes}%`;
+      if (b.meal) return `<b class="seg meal" data-key="${b.key}" style="${pos}" title="${esc(b.t)}">${mini ? '<i class="ln2"></i>' : `${first ? FORK : '<i class="turn"></i>'}<i class="ln2 ${end ? '' : 'down'}"></i>${end ? '<i class="tipp"></i>' : ''}`}</b>`;
+      const show = !mini && !b.auto && (first && (e - s >= 20 || end) || (!first && a - b.s < 20 && Math.floor(b.s / 60) === h - 1));
+      return `<b class="seg ${b.k ? 'k' + b.k : 'plain'} ${b.ro ? 'ro' : ''}" data-key="${b.key}" style="${pos}" title="${esc(b.t)}">${show ? `<span>${esc(b.t)}</span>` : ''}</b>`;
+    }).join('');
+    out += `<div class="hr"><span class="hn">${(h + 11) % 12 + 1}</span><div class="six" data-h="${h}">${segs}${nowAt >= a && nowAt < z ? `<em style="left:${(nowAt - a) / .6}%"></em>` : ''}</div></div>`;
+  }
+  return `<div class="tt ${mini ? 'mini' : ''}" data-day="${d}" ${mini ? '' : 'role="img" aria-label="시간표. 형광펜을 고르고 끌어서 칠해요"'}>${out}</div>`;
+}
+function slots(d) {
+  const l = M.of(d, 'memo'), out = [];
+  l.slice(0, l.length > 3 ? 2 : 3).forEach(x => { const u = URLRE.exec(x.t)?.[0], t = u ? x.t.replace(u, '').trim() : x.t; out.push(`<button class="note" data-act="memo-menu" data-ref="${ref(x, d)}"><span>${esc(t || host(u))}</span>${u && t ? `<small>${esc(host(u))}</small>` : ''}</button>`); });
+  if (l.length > 3) out.push(`<button class="note more" data-act="memo-all" data-day="${d}"><span>+${l.length - 2}</span></button>`);
+  for (let i = out.length, first = true; i < 3; i++, first = false) out.push(first ? `<button class="slot" data-act="memo-new" data-day="${d}">${icon('link')}<small>+ 쪽지</small></button>` : '<span class="slot"></span>');
+  return out.join('');
+}
+const HK = [3, 1, 5, 2, 6, 4];
+const WM = `<span class="wm">${APP.mark.replace('uu', '<b>uu</b>')} <small>${APP.edition}</small></span>`;
+const hk = i => HK[i % HK.length];
+const chip = (h, i, d) => { const on = M.habitOn(d, h); return `<button class="hb k${hk(i)}" data-act="habit" data-day="${d}" data-name="${esc(h)}" aria-pressed="${on}"><i>${on ? '<svg viewBox="0 0 12 12"><path d="M2.800 6.300l2.200 2.200 4.300-4.800"/></svg>' : ''}</i>${esc(h)}</button>`; };
+const stamp = o => o.stamps.length ? `<span class="stamp">${esc(o.stamps[0].t)}</span>` : '';
+
+function dayPage(d, st, side) {
+  const o = M.day(d), sum = M.total(o.blocks), dd = M.ddays(d)[0], hs = M.habits(d), w = DAY[dow(d)];
+  return `<article class="page day ${side}" data-day="${d}" style="--pen:${M.penColor(d)};--penl:${M.penColor(d)}33"><button class="flag ${o.diary ? 'on' : ''}" data-act="diary" data-day="${d}">일기</button>
+  <div class="L">${lab('DATE', 'dt')}<div class="date"><button data-act="pick-day" data-day="${d}" aria-label="날짜 고르기"><span>${d.replaceAll('-', '')} <b>${w}</b></span></button>${stamp(o)}${o.holiday ? `<small class="sun">${esc(o.holiday)}</small>` : ''}</div>
+    ${lab('COMMENT', 'comment')}<div class="cm"><input class="say" id="say-${d}" data-edit="say" data-day="${d}" value="${esc(o.say)}" placeholder="오늘의 한마디" aria-label="오늘의 한마디" maxlength="200" autocomplete="off"></div>
+    ${lab('TASKS', 'tasks')}${(r => `<ul class="rows ${(r.match(/<li /g) || []).length > 15 ? 'long' : ''}">${r}</ul>`)(rows(d, st.mode === 'phone' ? 8 : 15))}
+    ${lab('LINKS', 'links')}<div class="slots">${slots(d)}</div></div>
+  <div class="R">${lab('D-DAY', 'dl')}<button class="dd" data-act="${dd ? 'dday-menu' : 'dday-new'}" ${dd ? `data-ref="${ref(dd, dd.day)}"` : ''}>${dd ? `${esc(dd.t)} <b>${dday(d, dd.day)}</b>` : '<i>+ D-day</i>'}</button>
+    ${lab('TOTAL TIME', 'tot')}<div class="total">${sum ? hm(sum, true) : '<i>0<small>H</small></i>'}</div>
+    ${lab('TIMETABLE', 'time', 'time-new', d)}${timetable(d)}</div>
+  <footer><span class="hl0">HABIT</span><div class="hbs">${hs.map((h, i) => chip(h, i, d)).join('')}${hs.length < 6 ? `<button class="hb new" data-act="habit-new" aria-label="습관 더하기">+</button>` : ''}</div>${WM}</footer></article>`;
+}
+const viewDay = st => st.mode === 'spread' ? `<div class="book open"><i class="cover"></i>${dayPage(st.date, st, 'l')}<i class="rings"></i>${dayPage(addDays(st.date, 1), st, 'r')}</div>` : `<div class="book one"><i class="cover"></i>${dayPage(st.date, st, 'r')}<i class="rings"></i></div>`;
+
+// ---- 한 달, 한 주: 위로 넘기는 한 장 ----
+const tape = (t, k) => `<h3 class="tape k${k}"><span>${t}</span></h3>`;
+const head = (d, sub) => { const m = parse(d); return `<header class="mh"><h2><span>${MONTH[m.getMonth()]}</span></h2><div><b><i>issue</i>${m.getMonth() + 1}</b><small>${sub || m.getFullYear()}</small></div></header>`; };
+function stack(o) { // 하루에 쓴 시간을 색깔별로 이은 작은 막대
+  const by = M.byColorAll(o.blocks), sum = M.total(o.blocks), all = Object.values(by).reduce((a, b) => a + b, 0);
+  return all ? `<div class="stk"><span>${Object.entries(by).map(([k, m]) => `<i class="k${k}" style="width:${Math.min(100, m / 6.3)}%"></i>`).join('')}</span><small>${sum ? hm(sum) : ''}</small></div>` : '';
+}
+const line = (x, d) => `<span class="en ${x.k ? 'k' + x.k : ''} ${x.st || ''}"><i></i><span>${esc(x.t)}</span>${x.todo ? x.st ? mark(x.st) : '<b class="bx"></b>' : ''}</span>`;
+const entries = o => [...o.items.filter(x => x.type === 'dday').map(x => ({ t: x.t, dd: 1 })), ...o.allday.map(b => ({ t: b.t, k: b.k })), ...o.items.filter(x => x.type === 'todo').map(x => ({ ...M.todoOf(x), todo: 1 })), ...o.blocks.filter(b => b.rs >= M.D0 && !b.auto && !b.meal).map(b => ({ t: b.t, k: b.k }))];
+const checks = (l, kind, d, dotted) => l.map(x => `<li class="ck ${x.done ? 'done' : ''} ${dotted}"><button class="sq" data-act="tick" data-ref="${ref(x)}" role="checkbox" aria-checked="${!!x.done}" aria-label="${esc(x.t)}">${x.done ? '<svg viewBox="0 0 12 12"><path d="M2.800 6.300l2.200 2.200 4.300-4.800"/></svg>' : ''}</button><input class="ln" id="g-${x.key}-${x.line}" data-edit="${kind}" data-ref="${ref(x)}" value="${esc(x.t)}" aria-label="${kind === 'goal' ? '목표' : '할 일'}" autocomplete="off"></li>`).join('');
+const more = (what, n) => `<li class="ck"><button class="ghost" data-act="all" data-what="${what}">${n}개 더 보기</button></li>`;
+const addLine = (id, what, ph, cls = '') => `<li class="ck ${cls}"><span class="sq off"></span><input class="ln" id="${id}" data-add="${what}" placeholder="${ph}" aria-label="${ph}" enterkeyhint="done" autocomplete="off"></li>`;
+
+const todoBox = m => { const u = M.undated().filter(x => !x.done || !x.doneAt || x.doneAt.slice(0, 7) === m); return `<section class="s-todo">${tape('TO-DO', 3)}<ul class="${u.length > 3 ? 'tight' : ''}">${checks(u.slice(0, 4), 'todo', '', 'dash')}${u.length > 4 ? more('undated', u.length - 4) : addLine('add-undated', 'todo|', '날짜 없는 할 일', 'dash')}</ul></section>`; };
+function viewMonth(st) {
+  const m = st.date.slice(0, 7), one = m + '-01', a = weekStart(one, st.first), n = Math.ceil((daysBetween(a, one) + monthDays(one)) / 7), phone = st.mode === 'phone';
+  let cells = '';
+  for (let i = 0; i < n * 7; i++) {
+    const d = addDays(a, i), o = M.day(d), out = d.slice(0, 7) !== m, l = out ? [] : entries(o), now = d === today();
+    cells += `<button class="mc ${out ? 'out' : ''} ${now ? 'now' : ''}" data-act="open" data-day="${d}" style="--pen:${M.penColor(d)}" aria-label="${+d.slice(5, 7)}월 ${+d.slice(8)}일, ${l.length}건"><span class="dn ${tone(d)}"><span>${+d.slice(8)}</span></span>${out ? '' : stamp(o)}${o.holiday && !out && !o.stamps.length ? `<small class="hol">${esc(o.holiday)}</small>` : ''}
+      ${phone ? `<span class="tk">${l.slice(0, 4).map(x => `<i class="${x.k ? 'k' + x.k : ''}"></i>`).join('')}</span>` : l.slice(0, 2).map(x => line(x, d)).join('') + (l.length > 2 ? `<em>+${l.length - 2}</em>` : '')}${out ? '' : stack(o)}</button>`;
+  }
+  const hs = M.habits(one), len = monthDays(one), td = today(), goals = M.month(one, 'goal'), memos = M.month(one, 'month'), dds = M.ddays(one > td ? one : td).slice(0, 3);
+  return `<article class="page sheet month ${st.side ? '' : 'wide'}"><i class="wire"></i><div class="cal">${head(one)}<div class="wk">${[0, 1, 2, 3, 4, 5, 6].map(i => { const w = (st.first + i) % 7; return `<span class="${w === 0 ? 'sun' : w === 6 ? 'sat' : ''}">${DAY[w]}</span>`; }).join('')}</div><div class="mg" style="--n:${n}">${cells}</div></div>
+  <aside><section class="s-goal">${tape('MONTHLY GOALS', 6)}<ul class="${goals.length > 3 ? 'tight' : ''}">${checks(goals.slice(0, 4), 'goal', one, '')}${goals.length < 5 ? addLine('add-goal', `goal|${one}`, '목표 적기') : more('goal', goals.length - 4)}</ul></section>
+  <section class="s-dday">${tape('D-DAY', 4)}<ul class="dds">${dds.map(x => `<li><button data-act="dday-menu" data-ref="${ref(x, x.day)}"><span>${esc(x.t)}</span><b>${dday(td, x.day)}</b></button></li>`).join('')}${dds.length < 3 ? `<li><button class="ghost" data-act="dday-new">${dds.length ? '+ D-day' : '다가오는 D-day를 적어 두세요'}</button></li>` : ''}</ul></section>
+  <section class="s-habit">${tape('HABIT TRACKER', 1)}<div class="ht" style="--len:${len}"><div class="hx"><span></span>${Array.from({ length: len }, (_, i) => `<small>${i === 0 || (i + 1) % 5 === 0 ? i + 1 : ''}</small>`).join('')}</div>${hs.slice(0, 5).map((h, k) => `<div class="hx k${hk(k)}"><button class="hn2" data-act="habit" data-day="${td}" data-name="${esc(h)}" title="오늘 했으면 누르세요">${esc(h)}</button>${Array.from({ length: len }, (_, i) => { const d = `${m}-${pad(i + 1)}`; return `<button class="dot ${M.habitOn(d, h) ? 'on' : ''} ${d === td ? 'td' : ''}" data-act="habit" data-fine data-day="${d}" data-name="${esc(h)}" aria-label="${esc(h)} ${i + 1}일" aria-pressed="${M.habitOn(d, h)}"></button>`; }).join('')}</div>`).join('')}</div>${hs.length < 5 ? `<button class="ghost" data-act="habit-new">+ 습관</button>` : ''}</section>
+  ${todoBox(m)}
+  <section class="s-memo">${tape('MEMO', 5)}<ul class="mm">${memos.slice(0, 2).map(x => `<li><button data-act="memo-menu" data-ref="${ref(x)}">${esc(x.t)}</button></li>`).join('')}${memos.length > 2 ? `<li><button class="ghost" data-act="all" data-what="month">${memos.length - 2}개 더 보기</button></li>` : ''}<li ${memos.length > 2 ? 'hidden' : ''}><input class="ln" id="add-month" data-add="month|${one}" placeholder="이달의 메모" aria-label="이달의 메모" autocomplete="off"></li>${'<li></li>'.repeat(Math.max(0, 2 - memos.length))}</ul></section></aside>${WM}</article>`;
+}
+function weekNo(d) { const x = parse(d); x.setDate(x.getDate() + 3 - (x.getDay() + 6) % 7); const y = new Date(x.getFullYear(), 0, 4); return 1 + Math.round(((x - y) / 864e5 - 3 + (y.getDay() + 6) % 7) / 7); }
+function viewWeek(st) {
+  const a = weekStart(st.date, st.first), days = [0, 1, 2, 3, 4, 5, 6].map(i => addDays(a, i)), phone = st.mode === 'phone', z = days[6], td = today();
+  const cols = days.map(d => {
+    const o = M.day(d), l = o.items.filter(i => i.type === 'todo'), sum = M.total(o.blocks), max = phone ? 20 : 7, ev = [...o.items.filter(x => x.type === 'dday').map(x => ({ t: '! ' + x.t })), ...o.allday];
+    return `<section class="wd ${d === td ? 'now' : ''}" style="--pen:${M.penColor(d)}"><button class="wn" data-act="open" data-day="${d}" aria-label="${+d.slice(5, 7)}월 ${+d.slice(8)}일 펼치기"><span class="dn ${tone(d)}">${+d.slice(8)}</span><small class="${tone(d)}">${DAY[dow(d)]}</small>${stamp(o)}</button>
+      <p class="wc">${esc(o.say)}</p><div class="wl">${ev.map(b => `<span class="en ${b.k ? 'k' + b.k : ''}"><i></i><span>${esc(b.t)}</span></span>`).join('')}${l.slice(0, max - ev.length).map(x0 => { const x = M.todoOf(x0); return `<div class="en ${x.k ? 'k' + x.k : ''} ${x.st}"><i></i><span>${esc(x.t)}</span><button data-act="status" data-ref="${ref(x0, d)}" aria-label="${esc(x.t)}: ${SAY[x.st]}">${x.st ? mark(x.st) : '<b class="bx"></b>'}</button></div>`; }).join('')}${l.length > max - ev.length ? `<em>+${l.length - max + ev.length}</em>` : ''}<input class="ln" id="add-week-${d}" data-add="todo|${d}" placeholder="+" aria-label="${+d.slice(8)}일 할 일 적기" autocomplete="off"></div>
+      <div class="ws">${sum ? hm(sum) : ''}</div>${phone ? stack(o) : `<button class="wt" data-act="open" data-day="${d}" aria-label="시간표 펼치기">${timetable(d, true)}</button>`}</section>`;
+  }).join('');
+  const by = Object.entries(M.byColor(days.map(d => M.day(d).blocks))).sort((x, y) => y[1] - x[1]), top = by[0]?.[1] || 1, all = by.reduce((s, x) => s + x[1], 0), hs = M.habits(st.date);
+  return `<article class="page sheet week ${st.side ? '' : 'wide'}"><i class="wire"></i><div class="cal">${head(a, `W${weekNo(addDays(a, st.first === 1 ? 0 : 1))}  ${+a.slice(5, 7)}.${+a.slice(8)} - ${+z.slice(5, 7)}.${+z.slice(8)}`)}<div class="ww">${cols}</div></div>
+  <aside><section>${tape('TOTAL TIME', 6)}<div class="total">${all ? hm(all, true) : '<i>0<small>H</small></i>'}</div><dl>${by.map(([k, m]) => `<div class="k${k}"><dt>${esc(M.catName(k))}</dt><dd><i style="width:${m / top * 100}%"></i></dd><dd>${hm(m)}</dd></div>`).join('')}</dl></section>
+  <section>${tape('HABIT TRACKER', 1)}<div class="hw"><div><span></span>${days.map(d => `<small>${DAY[dow(d)][0]}</small>`).join('')}</div>${hs.slice(0, 6).map((h, k) => `<div class="k${hk(k)}"><span>${esc(h)}</span>${days.map(d => `<button class="dot ${M.habitOn(d, h) ? 'on' : ''} ${d === td ? 'td' : ''}" data-act="habit" data-day="${d}" data-name="${esc(h)}" aria-label="${esc(h)} ${+d.slice(8)}일" aria-pressed="${M.habitOn(d, h)}"></button>`).join('')}</div>`).join('')}</div></section>
+  ${todoBox(a.slice(0, 7))}
+  <section>${tape('D-DAY', 4)}<ul class="dds">${M.ddays(a).slice(0, 3).map(x => `<li><button data-act="dday-menu" data-ref="${ref(x, x.day)}"><span>${esc(x.t)}</span><b>${dday(td, x.day)}</b></button></li>`).join('')}<li><button class="ghost" data-act="dday-new">+ D-day</button></li></ul></section></aside>${WM}</article>`;
+}
+
+// ---- 오른쪽 도구 막대 (폰에서는 아래) ----
+export function syncText() {
+  const s = G.status, n = S.meta.account ? S.waiting() : 0;
+  if (S.saveFailed) return ['bad', '이 기기에 저장하지 못했어요'];
+  if (!G.linked()) return ['off', '이 기기에만 저장돼요'];
+  if (s.state === 'busy') return ['ok', '구글과 맞추는 중'];
+  if (s.state === 'wait') return ['bad', n ? `눌러서 구글에 ${n}건 보내기` : '눌러서 구글과 다시 연결'];
+  if (s.state === 'offline') return ['off', n ? `인터넷이 되면 ${n}건 보내요` : '인터넷 연결 없음'];
+  if (s.state === 'error') return ['bad', '구글에 보내지 못했어요'];
+  return ['ok', n ? '곧 보내요' : '구글 캘린더에 저장됨'];
+}
+const VN = { month: '월간', week: '주간', day: '일간' };
+const tb = (act, ic, label, cls = '', extra = '') => `<button class="tb ${cls}" data-act="${act}" aria-label="${label}" title="${label}" ${extra}>${icon(ic)}</button>`;
+const tools = st => `<button class="tb ink" data-act="pen-color" aria-label="그날의 펜 색"><i style="background:${M.penColor(st.on || st.date)}"></i></button><hr>${COLORS.map(c => `<button class="mk0" data-act="tool" data-tool="${c.k}" aria-pressed="${st.tool === c.k}" aria-label="${c.name} 형광펜, ${esc(M.catName(c.k))}" title="${esc(M.catName(c.k))}">${marker(c.k)}</button>`).join('')}<hr><button class="tb rub" data-act="tool" data-tool="0" aria-pressed="${st.tool === 0}"><i></i><span>지우개</span></button><button class="tb" data-act="tool" data-tool="t" aria-pressed="${st.tool === 't'}">${icon('text')}<span>글씨</span></button><button class="tb" data-act="tool" data-tool="${MEAL}" aria-pressed="${st.tool === MEAL}">${FORK.replace(/<circle[^>]*>/, '')}<span>밥</span></button><hr><button class="tb" data-act="deco">${icon('deco')}<span>꾸미기</span></button>`;
+function bar(st) {
+  const day = st.view === 'day', phone = st.mode === 'phone', [c] = syncText();
+  const vb = v => `<button class="vw" data-act="view" data-view="${v}" ${st.view === v ? 'aria-current="page"' : ''}>${icon(v)}<span>${VN[v]}</span></button>`;
+  const views = day || phone ? `<button class="vw sel" data-act="views" aria-label="보기 바꾸기, 지금 ${VN[st.view]}">${icon(st.view)}<span>${VN[st.view]}<svg class="ud" viewBox="0 0 6 12" aria-hidden="true"><path d="M1 4.4L3 2l2 2.400M1 7.600L3 10l2-2.400"/></svg></span></button>` : vb('month') + vb('week') + vb('day');
+  const nav = `${tb('prev', 'left', '이전')}<button class="cald" data-act="today" aria-label="오늘로 가기"><b>${new Date().getDate()}</b></button>${tb('next', 'right', '다음')}`;
+  const end = `${tb('undo', 'undo', '되돌리기', '', S.canUndo() ? '' : 'disabled')}${phone ? '' : tb('redo', 'redo', '다시 하기', '', S.canRedo() ? '' : 'disabled')}`;
+  const gear = `<button class="tb gear ${c}" data-act="settings" aria-label="설정" title="설정">${icon('set')}</button>`;
+  if (phone) return `${day && st.tray ? `<nav class="tray" aria-label="펜">${tools(st)}</nav>` : ''}<nav class="bar" aria-label="도구">${views}${nav}${day ? tb('tray', 'pens', '펜 꺼내기', st.tray ? 'act' : '') : ''}${tb('search', 'search', '찾기')}${end}${gear}</nav>`;
+  return `<nav class="bar" aria-label="도구"><button class="bk" data-act="settings" aria-label="${APP.name} ${APP.edition}" title="${APP.name} ${APP.edition}"><i></i><small>${APP.edition}</small></button>${views}${nav}${tb('search', 'search', '찾기')}<hr>${day ? tools(st) : ''}${day ? '<hr>' : ''}${end}<hr>${gear}${day ? '' : tb('side', 'side', '오른쪽 칸 접기', st.side ? '' : 'act')}</nav>`;
+}
+export function shell(st) {
+  const [c, t] = syncText();
+  return `<main class="stage v-${st.view}">${st.view === 'day' ? viewDay(st) : st.view === 'week' ? viewWeek(st) : viewMonth(st)}</main>${bar(st)}
+  <div class="chips ${st.tray && st.view === 'day' ? 'up' : ''}">${S.meta.sample ? '<button class="chipb" data-act="clear-sample">예시 내용이에요. 비우고 시작하기</button>' : ''}<button class="chipb sync ${c}" data-act="sync" ${c === 'bad' ? '' : 'hidden'}>${t}</button></div>`;
+}
+
+// ---- 창 ----
+export const sheet = (h, body, cls = '') => `<form method="dialog" class="sheetf ${cls}"><header><h2>${h}</h2><button class="tb" value="close" aria-label="닫기">${icon('x')}</button></header>${body}</form>`;
+const swatches = (act, cur, none) => `<div class="pick" role="group" aria-label="형광펜">${[...(none ? [{ k: 0, name: '색 없음' }] : []), ...COLORS].map(c => `<button type="button" class="${c.k ? 'k' + c.k : 'nok'}" data-act="${act}" data-k="${c.k}" aria-pressed="${cur === c.k}"><i></i><span>${c.k ? esc(M.catName(c.k)) : '없음'}</span></button>`).join('')}</div>`;
+export const menuSheet = (h, list, colors, cur) => sheet(esc(h), `${colors ? swatches('color', cur, true) : ''}<div class="menu">${list.map(([act, n, cls]) => /^https?:/.test(act) ? `<a href="${esc(act)}" target="_blank" rel="noopener noreferrer">${n}</a>` : `<button type="button" data-act="${act}" class="${cls || ''}">${n}</button>`).join('')}</div>`);
+export const todoSheet = (x, d) => sheet(esc(x.t), `<div class="sts" role="group" aria-label="표시">${[['', '아직'], ['done', '했어요'], ['half', '조금 했어요'], ...(d ? [['moved', '내일로']] : [])].map(([s, n]) => `<button type="button" data-act="set-st" data-st="${s}" aria-pressed="${x.st === s}"><span class="box">${mark(s)}</span>${n}</button>`).join('')}</div>${swatches('color', x.k, true)}<div class="menu"><button type="button" data-act="t-date">${d ? '다른 날로 옮기기' : '날짜 정하기'}</button>${d && M.tasksOn() ? '<button type="button" data-act="t-undated">날짜 없이 두기</button>' : ''}<button type="button" class="danger" data-act="t-del">지우기</button></div>`);
+export const askSheet = (h, fields, ok, extra = '') => sheet(h, `<div class="ask">${fields.map(f => `<label>${f.label}${f.area ? `<textarea id="${f.id}" rows="${f.area}" maxlength="${f.max || 7000}">${esc(f.value)}</textarea>` : `<input id="${f.id}" type="${f.type || 'text'}" value="${esc(f.value)}" maxlength="${f.max || 500}" placeholder="${esc(f.ph)}" autocomplete="off">`}</label>`).join('')}${extra}<p class="err" role="alert"></p><button type="button" class="go" data-act="ok">${ok}</button></div>`);
+export function blockSheet(b, f, link) {
+  if (b.ro) return sheet(esc(b.t), `<p>${M.clock(b.rs)}부터 ${M.clock(b.re)}까지</p>${f.desc ? `<p class="pre">${esc(f.desc)}</p>` : ''}<p class="hint">다른 캘린더의 일정은 보여 주기만 하고 바꾸지 않아요.</p>${link ? `<a class="go" href="${esc(link)}" target="_blank" rel="noopener noreferrer">구글 캘린더에서 열기</a>` : ''}`);
+  const t = m => `${pad(Math.floor(m / 60) % 24)}:${pad(m % 60)}`;
+  return askSheet(b.key ? '일정 고치기' : '시간으로 넣기', [
+    { id: 'b-t', label: '이름', value: b.auto ? '' : b.t, ph: '비워 두면 분류 이름으로 적어요' }, { id: 'b-s', label: '시작', type: 'time', value: t(b.rs) }, { id: 'b-e', label: '끝', type: 'time', value: t(b.re) }, { id: 'b-d', label: '자세히', area: 2, value: f.desc }],
+  '저장', `${b.k === MEAL ? '' : swatches('bcolor', b.k, true)}${b.repeat ? '<p class="hint">되풀이되는 일정이에요. 고치면 이 날 하루만 바뀌어요.</p>' : ''}${b.key ? '<button type="button" class="danger lnk" data-act="b-del">지우기</button>' : ''}`);
+}
+// 처음 열 때 한 번: 무엇이고, 기록이 어디에 남는지
+export const helloSheet = () => sheet(`${APP.name} ${APP.edition} <small>(${APP.sub})</small> <span class="beta">${APP.stage}</span>`, `<p class="lead">내 구글 캘린더에 입히는 플래너 스킨.<br>기록은 내 구글 계정에, 이슈타에는 저장되지 않아요.</p>${G.ready() && !G.linked() ? '<button type="button" class="go" data-act="connect">구글로 연결하기</button><button type="button" class="lnk mid" data-act="no">연결하지 않고 써 보기</button>' : `<button type="button" class="go" data-act="no">플래너 펼치기</button>${G.linked() ? '' : '<p class="fine">구글 연결은 아직 켜지지 않았어요.<br>지금은 이 브라우저에만 저장되니, 중요한 기록은 아직 적지 마세요.</p>'}`}<p class="fine">인터넷 없이도 열리도록 이 브라우저에 사본이 남고, 설정에서 지울 수 있어요. 구글이 만든 앱이 아니에요. <a href="privacy.html" target="_blank" rel="noopener">개인정보 안내</a></p>`, 'hi');
+export const diarySheet = d => sheet(`${+d.slice(5, 7)}월 ${+d.slice(8)}일 일기`, `<textarea class="diary" id="diary-${d}" data-edit="diary" data-day="${d}" maxlength="7000" aria-label="일기" placeholder="오늘 있었던 일을 적어 보세요">${esc(M.day(d).diary)}</textarea>`, 'paper');
+export const listSheet = (what, l) => sheet({ goal: '이번 달 목표', undated: '날짜 없는 할 일', month: '이달의 메모' }[what], `<ul class="ml2">${l.map(x => what === 'month' ? `<li><button type="button" data-act="memo-menu" data-ref="${ref(x)}">${esc(x.t)}</button></li>` : `<li class="ck ${x.done ? 'done' : ''}"><button type="button" class="sq" data-act="tick" data-ref="${ref(x)}" role="checkbox" aria-checked="${!!x.done}" aria-label="${esc(x.t)}">${x.done ? '<svg viewBox="0 0 12 12"><path d="M2.8 6.3l2.2 2.2 4.3-4.8"/></svg>' : ''}</button><span class="t">${esc(M.todoOf(x).t)}</span><button type="button" class="lnk" data-act="${what === 'goal' ? 'item-menu' : 'todo-menu'}" data-ref="${ref(x)}">더 보기</button></li>`).join('')}</ul><button type="button" class="go" data-act="list-add" data-what="${what}">더하기</button>`);
+export const memoSheet = d => sheet('쪽지', `<ul class="ml2">${M.of(d, 'memo').map(x => `<li><button type="button" data-act="memo-menu" data-ref="${ref(x, d)}">${esc(x.t)}</button></li>`).join('')}</ul><button type="button" class="go" data-act="memo-new" data-day="${d}">쪽지 더하기</button>`);
+export const penSheet = d => sheet(`${+d.slice(5, 7)}월 ${+d.slice(8)}일의 펜 색`, `<div class="pick pens">${PENS.map(([n, c]) => `<button type="button" data-act="set-pen" data-name="${n}" aria-pressed="${M.penName(d) === n}" style="--c:${c}"><i></i><span>${n}</span></button>`).join('')}</div><p class="hint">날짜, 쓴 시간, 할 일 표시가 이 색으로 적혀요.</p>`);
+export const STAMPS = ['DAY OFF', 'NO ISSUE', '휴가', '마감', '생일', '여행', '병원'];
+export const COVERS = [['이슈타', '#A8502F'], ['초록', '#2F6B57'], ['남색', '#2F3D5C'], ['와인', '#6E2F3C'], ['먹색', '#34332F'], ['가죽', '#8A6542']];
+export const decoSheet = (d, st) => sheet('꾸미기', `<section><h3>${+d.slice(5, 7)}월 ${+d.slice(8)}일 도장</h3><div class="stps">${STAMPS.map(s => `<button type="button" class="stamp" data-act="set-stamp" data-t="${s}" aria-pressed="${M.day(d).stamps[0]?.t === s}">${s}</button>`).join('')}<button type="button" class="lnk" data-act="stamp-own">직접 쓰기</button>${M.day(d).stamps.length ? '<button type="button" class="lnk danger" data-act="set-stamp" data-t="">도장 지우기</button>' : ''}</div></section><section><h3>표지</h3><div class="pick pens">${COVERS.map(([n, c]) => `<button type="button" data-act="cover" data-c="${c}" aria-pressed="${st.cover === c}" style="--c:${c}"><i></i><span>${n}</span></button>`).join('')}</div></section>`);
+export const searchSheet = q => sheet('찾기', `<input id="q" type="search" value="${esc(q)}" placeholder="할 일, 일기, 일정에서 찾기" aria-label="찾을 말" autocomplete="off"><div id="hits"></div>`);
+export const hits = q => { const l = M.search(q); return !q.trim() ? '' : l.length ? `<ul class="hits">${l.slice(0, 80).map(h => { const i = Math.max(0, h.t.toLowerCase().indexOf(q.trim().toLowerCase()) - 16); return `<li><button type="button" data-act="hit" data-day="${h.day}"><small>${h.day ? `${h.day.slice(0, 4)}. ${+h.day.slice(5, 7)}. ${+h.day.slice(8)}.` : '날짜 없음'} ${h.what}</small>${esc(h.t.slice(i, i + 90))}</button></li>`; }).join('')}</ul>` : '<p class="hint">찾은 기록이 없어요. 엔터를 누르면 아직 펼쳐 보지 않은 달까지 구글 캘린더에서 찾아요.</p>'; };
+const RULES = [
+  ['[노랑] 기획안 초안', '시간 일정의 제목', '시간표에 형광펜으로 칠해져요. 민트, 살구, 하늘, 노랑, 보라, 분홍, 회색이 있어요.'], ['[밥] 점심', '시간 일정의 제목', '식사 표시가 돼요.'],
+  ['기록: 잘 버틴 하루', '종일 일정의 제목', '그날의 한마디. "기록"만 적어도 돼요.'], ['# 책 두 권 읽기', '기록의 설명', '이번 달 목표. 이루면 x# 로 바뀌어요.'], ['@물 2L', '기록의 설명', '그날 한 습관.'], ['> 돌려줄 책', '기록의 설명', '쪽지. >> 로 적으면 이달의 메모.'],
+  ['도장: DAY OFF', '기록의 설명', '날짜 옆에 도장이 찍혀요.'], ['펜: 파랑', '기록의 설명', '그날의 펜 색.'], ['! 토익 시험', '그날의 종일 일정 제목', 'D-day로 세어 줘요.'], ['표시 없는 글', '기록의 설명', '일기가 돼요. --- 아래는 모두 일기로 읽어요.'],
+];
+export const guideSheet = () => sheet('캘린더에 바로 적는 법', `<p>구글 캘린더 앱에서 <b>${APP.name}</b> 캘린더를 골라 아래처럼 적으면 여기에 그대로 나타나요.</p><dl class="rules">${RULES.map(([a, w, b]) => `<div><dt><code>${esc(a)}</code><small>${w}</small></dt><dd>${b}</dd></div>`).join('')}</dl><p>할 일은 구글 할 일에 적어요. 제목 앞에 <code>[분홍]</code>을 붙이면 분류가 되고, <code>△</code>는 조금 함, <code>→</code>는 다른 날로 옮김이에요.</p><p>표시를 잘못 적어도 글은 지워지지 않고 그대로 보여요.</p>`);
+export function settingsSheet(st, note) {
+  const { habits } = M.settings(), on = G.linked(), s = G.status;
+  const why = { nocal: `${APP.name} 캘린더가 구글에서 지워졌어요. 이 기기의 기록으로 다시 만들 수 있어요.`, limit: '구글이 잠시 요청을 막았어요. 잠시 뒤 다시 보내요.', bad: '구글이 받지 않은 기록이 있어요. 아주 긴 글이면 나눠 적어 주세요. 이 기기에는 남아 있어요.', google: '구글이 응답하지 않아요. 잠시 뒤 다시 보내요.' }[s.state === 'error' ? s.msg : ''];
+  return sheet('설정', `<section><h3>내 구글 캘린더에 입히는 스킨</h3><p class="hint">기록은 내 구글 계정에 저장되고, 이슈타에는 저장되지 않아요. 이 브라우저에는 사본이 남아요.</p>${note ? `<p class="hint">${note}</p>` : ''}${why ? `<p class="hint">${why}</p>` : ''}
+    ${on ? `<p>${esc(S.meta.account)}</p><p class="hint">시간표와 기록은 ${APP.name} 캘린더에, 할 일은 ${S.meta.tasksOn ? '구글 할 일에' : '기록의 "- " 줄에'} 저장돼요.${s.at ? ` 마지막으로 맞춘 때는 ${new Date(s.at).toTimeString().slice(0, 5)}이에요.` : ''}</p><div class="menu"><button type="button" data-act="${s.msg === 'nocal' ? 'remake' : 'connect'}">${s.msg === 'nocal' ? `${APP.name} 캘린더 다시 만들기` : s.state === 'wait' ? '다시 연결하기' : '지금 맞추기'}</button><button type="button" data-act="disconnect">연결 끊기</button><button type="button" data-act="leave">공용 컴퓨터 쓰기 끝내기</button></div>`
+    : G.ready() ? `<p>본인 구글 캘린더에 <b>${APP.name}</b> 캘린더를 만들어 기록을 담아요. 다른 캘린더의 일정은 보여 주기만 하고 바꾸지 않아요.</p><button type="button" class="go" data-act="connect">구글로 연결하기</button>` : '<button type="button" class="go" disabled>구글 연결은 아직 켜지지 않았어요</button><p class="hint">지금은 이 브라우저에만 저장되니, 중요한 기록은 아직 적지 마세요.</p>'}
+    <div class="menu"><button type="button" data-act="guide">캘린더에 바로 적는 법</button></div></section>
+  <section><h3>형광펜 분류</h3><div class="cats">${COLORS.map(c => `<label class="k${c.k}"><i></i><input data-cat="${c.k}" value="${esc(M.catName(c.k))}" maxlength="8" aria-label="${c.name} 형광펜 분류"></label>`).join('')}</div><p class="hint">회색과 식사는 쓴 시간에 더하지 않아요.</p></section>
+  <section><h3>습관</h3><ul class="hs">${habits.map(h => `<li><span>${esc(h)}</span><button type="button" class="tb" data-act="habit-del" data-name="${esc(h)}" aria-label="${esc(h)} 빼기">${icon('x')}</button></li>`).join('')}</ul><div class="menu"><button type="button" data-act="habit-new">습관 더하기</button></div></section>
+  <section><h3>보기</h3><div class="seg2" role="group" aria-label="한 주의 시작"><button type="button" data-act="first" data-v="1" aria-pressed="${st.first === 1}">월요일부터</button><button type="button" data-act="first" data-v="0" aria-pressed="${st.first === 0}">일요일부터</button></div><div class="seg2" role="group" aria-label="글씨체"><button type="button" data-act="font" data-v="" aria-pressed="${!st.plain}">손글씨</button><button type="button" data-act="font" data-v="1" aria-pressed="${!!st.plain}">단정한 글씨</button></div></section>
+  <section><h3>내 기록</h3><div class="menu"><button type="button" data-act="export">파일로 내보내기</button><button type="button" data-act="import">파일에서 가져오기</button><button type="button" class="danger" data-act="wipe">이 기기의 기록 지우기</button></div><input type="file" id="file" accept="application/json,.json" hidden></section>
+  <p class="ver">${APP.name} ${APP.edition} ${APP.stage}, 버전 ${VERSION} <a href="privacy.html" target="_blank" rel="noopener">개인정보 안내</a></p>`);
+}

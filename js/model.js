@@ -1,0 +1,217 @@
+// 화면이 쓰는 모양: 하루에 무엇이 있는지 모으고, 고치는 일을 일정과 할 일의 글자로 바꾼다.
+import { APP } from '../config.js';
+import * as S from './store.js';
+import { REST, MEAL, PENS, COLORS, parseTitle, writeTitle, parseRecord, parseLine, writeLine, setLine, addLine, setDiary as putDiary, recordSay, recordTitle, parseSettings, writeSettings } from './syntax.js';
+import { parse, ymd, addDays, addMonths, daysBetween, monthDays, pad } from './dates.js';
+
+export const D0 = 360, D1 = 1800; // 하루는 아침 6시에 시작해 다음 날 아침 6시에 끝난다
+export const at = (day, min) => { const d = parse(day); d.setHours(0, min, 0, 0); return d.getTime(); };
+const minute = (day, ms) => { const d = new Date(ms); return daysBetween(day, ymd(d)) * 1440 + d.getHours() * 60 + d.getMinutes(); };
+const homeDay = ms => { const d = new Date(ms); return d.getHours() * 60 + d.getMinutes() < D0 ? addDays(ymd(d), -1) : ymd(d); };
+
+// ---- 설정 (앱 캘린더의 설명) ----
+const settingsText = () => S.recs.get('settings')?.f.desc || '';
+let sv = -1, sc = null;
+export function settings() { if (sv !== S.rev()) { sc = parseSettings(settingsText()); sv = S.rev(); } return sc; }
+export const catName = k => k === MEAL ? '식사' : settings().cats[k] || COLORS[k - 1]?.cat || '';
+export function saveSettings(patch) {
+  const text = writeSettings(settingsText() || `${APP.name}의 기록이 담기는 캘린더`, { ...settings(), ...patch });
+  if (S.recs.has('settings')) S.put('settings', { desc: text }); else S.create('set', { desc: text }, 'settings');
+}
+
+// ---- 모으기 ----
+let iv = -1, map = null;
+const blank = () => ({ record: null, say: '', diary: '', items: [], blocks: [], allday: [], holiday: '', pen: '', stamps: [] });
+function build() {
+  if (iv === S.rev()) return map;
+  map = new Map(); map.undated = []; map.ddays = []; map.habits = new Map(); iv = S.rev();
+  const day = d => map.get(d) || map.set(d, blank()).get(d);
+  const { cats } = settings();
+  const item = (d, x) => {
+    if (x.type === 'pen') { day(d).pen = x.t; return; }
+    if (x.type === 'stamp') { day(d).stamps.push(x); return; }
+    day(d).items.push(x);
+    if (x.type === 'dday') map.ddays.push({ ...x, day: d });
+    if (x.type === 'habit') { const m = d.slice(0, 7); (map.habits.get(m) || map.habits.set(m, new Set()).get(m)).add(x.t); }
+  };
+  for (const r of S.recs.values()) {
+    if (r.gone || r.src === 'set') continue;
+    const f = r.f, p = parseTitle(f.title, cats, r.color);
+    if (r.src === 'task') {
+      const st = f.done ? p.st === 'moved' ? 'moved' : 'done' : p.st;
+      const x = { type: 'todo', key: r.key, line: 'task', t: p.t, k: p.tag ? p.k : 0, st, done: st === 'done', day: f.due || '', doneAt: r.doneAt || '', pos: r.pos || 'z' + r.key };
+      if (f.due) day(f.due).items.push(x); else map.undated.push(x);
+      continue;
+    }
+    const ro = r.src === 'main';
+    if (typeof f.s === 'string') { // 종일
+      if (r.holiday) { if (!day(f.s).holiday) day(f.s).holiday = f.title; continue; }
+      const say = ro ? null : recordSay(f.title), d = f.s;
+      if (say !== null) {
+        const o = day(d); if (!o.record || r.key < o.record) o.record = r.key;
+        o.say = o.say && say ? `${o.say} / ${say}` : o.say || say;
+        const c = parseRecord(f.desc); o.diary = o.diary && c.diary ? `${o.diary}\n${c.diary}` : o.diary || c.diary;
+        c.items.forEach(i => item(d, { ...i, key: r.key }));
+        continue;
+      }
+      const m = parseLine(f.title);
+      if (m) item(d, { ...m, key: r.key, line: 'title', ro });
+      else for (let i = 0, n = Math.min(62, Math.max(1, daysBetween(f.s, f.e))); i < n; i++) day(addDays(d, i)).allday.push({ key: r.key, t: p.t || '(제목 없음)', k: p.k, ro, first: i === 0 });
+      if (!ro) parseRecord(f.desc).items.forEach(i => item(d, { ...i, key: r.key }));
+      continue;
+    }
+    let d = homeDay(f.s);
+    const auto = p.tag && (!p.t || p.t === catName(p.k)), first = d, meal = p.tag && p.k === MEAL;
+    for (let n = 0; n < 15; n++, d = addDays(d, 1)) {
+      const s = minute(d, f.s), e = Math.max(minute(d, f.e), s + 5);
+      if (e <= D0) break;
+      day(d).blocks.push({ key: r.key, s: Math.max(s, D0), e: Math.min(e, D1), rs: s, re: e, k: p.k, meal, t: p.t || (p.tag ? catName(p.k) : '(제목 없음)'), auto, ro, tag: p.tag, repeat: !!r.repeat, own: !ro && !r.repeat && d === first && e <= D1 });
+      if (e <= D1) break;
+    }
+  }
+  for (const o of map.values()) {
+    o.blocks.sort((a, b) => a.s - b.s || b.e - a.e);
+    o.items.sort((a, b) => a.type === 'todo' && b.type === 'todo' && a.line === 'task' && b.line === 'task' ? (a.pos < b.pos ? -1 : 1) : 0);
+  }
+  map.undated.sort((a, b) => a.pos < b.pos ? -1 : 1);
+  return map;
+}
+const EMPTY = blank();
+export const day = d => build().get(d) || EMPTY;
+export const of = (d, type) => day(d).items.filter(i => i.type === type);
+export const undated = () => build().undated;
+export const month = (d, type) => { const m = d.slice(0, 7), out = []; for (let i = 1; i <= monthDays(d); i++) out.push(...of(`${m}-${pad(i)}`, type)); return out; };
+export const ddays = from => build().ddays.filter(x => x.day >= from).sort((a, b) => a.day < b.day ? -1 : 1);
+export const habits = d => [...new Set([...settings().habits, ...(build().habits.get(d.slice(0, 7)) || [])])];
+export const habitOn = (d, name) => of(d, 'habit').some(i => i.t === name);
+
+// ---- 하루 기록 고치기 ----
+const record = d => S.recs.get(day(d).record);
+function tidyRecord(key) { // 비게 된 기록은 캘린더에서도 지워 깨끗하게 둔다
+  const r = S.recs.get(key); if (r && recordSay(r.f.title) === '' && !r.f.desc.trim()) S.del(key);
+}
+export function addMark(d, type, t, done) {
+  const line = writeLine(type, t, done), r = record(d);
+  if (r) S.put(r.key, { desc: addLine(r.f.desc, line) });
+  else S.create('cal', { title: recordTitle(''), desc: line, s: d, e: addDays(d, 1) });
+}
+export function setSay(d, t) {
+  const r = record(d);
+  if (r) S.put(r.key, { title: recordTitle(t) }, 'say'); else if (t.trim()) S.create('cal', { title: recordTitle(t), desc: '', s: d, e: addDays(d, 1) });
+}
+export function setDiary(d, t) {
+  const r = record(d);
+  if (r) S.put(r.key, { desc: putDiary(r.f.desc, t) }, 'diary'); else if (t.trim()) S.create('cal', { title: recordTitle(''), desc: putDiary('', t), s: d, e: addDays(d, 1) });
+}
+export const sweep = d => { const r = record(d); if (r) tidyRecord(r.key); };
+export function setItem(x, patch) {
+  const r = S.recs.get(x.key); if (!r || r.src === 'main') return false;
+  const n = { ...x, ...patch };
+  if (x.line === 'task') S.put(r.key, { title: writeTitle(n.k, n.t, n.st), done: n.st === 'done' || n.st === 'moved' }, Object.keys(patch).join() === 't' ? 'task' : undefined);
+  else {
+    const line = writeLine(x.type, n.t, x.type === 'todo' ? n.st : n.done);
+    if (x.line === 'title') S.put(r.key, { title: line }, 'item'); else S.put(r.key, { desc: setLine(r.f.desc, x.line, line) }, 'item' + x.line);
+  }
+  return true;
+}
+export function dropItem(x) {
+  const r = S.recs.get(x.key); if (!r || r.src === 'main') return false;
+  S.batch(() => { if (x.line === 'task') S.del(r.key); else if (x.line === 'title') S.del(r.key); else { S.put(r.key, { desc: setLine(r.f.desc, x.line, null) }); tidyRecord(r.key); } });
+  return true;
+}
+export function toggleHabit(d, name) {
+  const on = of(d, 'habit').filter(i => i.t === name);
+  if (on.length) return on.map(dropItem).some(Boolean);
+  addMark(d, 'habit', name); return true;
+}
+export function addDday(d, t) { S.create('cal', { title: writeLine('dday', t), desc: '', s: d, e: addDays(d, 1) }); }
+
+// ---- 할 일: 구글 할 일에, 권한이 없으면 하루 기록의 "- " 줄에 ----
+export const tasksOn = () => !S.meta.account || !!S.meta.tasksOn;
+export function addTodo(d, t, k = 0) {
+  if (tasksOn()) S.create('task', { title: writeTitle(k, t), notes: '', due: d || '', done: false });
+  else addMark(d || ymd(new Date()), 'todo', writeTitle(k, t));
+}
+export function taskToLine(r) { const p = parseTitle(r.f.title, settings().cats); addMark(r.f.due || ymd(new Date()), 'todo', writeTitle(p.tag ? p.k : 0, p.t), r.f.done ? p.st === 'moved' ? 'moved' : 'done' : p.st); }
+export const todoOf = x => x.line === 'task' ? x : { ...x, ...(p => ({ t: p.t, k: p.tag ? p.k : 0 }))(parseTitle(x.t, settings().cats)) };
+export function setTodo(x, patch) {
+  if (x.line === 'task') return setItem(x, patch);
+  const n = { ...todoOf(x), ...patch }; return setItem(x, { t: writeTitle(n.k, n.t), st: n.st });
+}
+export function passTodo(x, d) { // 이 날에는 →를 남기고 d에 새로 적는다
+  const n = todoOf(x); return S.batch(() => { if (!setTodo(x, { st: 'moved' })) return false; addTodo(d, n.t, n.k); return true; });
+}
+export function moveTodo(x, d) {
+  S.batch(() => { if (x.line === 'task') S.put(x.key, { due: d }); else { const n = todoOf(x); if (dropItem(x)) addTodo(d, n.t, n.k); } });
+}
+
+// ---- 시간표 ----
+export const editBlock = (key, day0, { s, e, k, t, desc }) => S.put(key, { title: writeTitle(k, t), s: at(day0, s), e: at(day0, e), ...(desc != null && { desc }) });
+const mk = (d, s, e, title, desc = '') => S.create('cal', { title, desc, s: at(d, s), e: at(d, e) });
+export function erase(d, s, e, keep) { // 다른 캘린더의 일정, 되풀이 일정, 날을 넘는 일정은 건드리지 않는다
+  S.batch(() => {
+    for (const b of day(d).blocks.slice()) {
+      if (!b.own || b.key === keep || b.e <= s || b.s >= e) continue;
+      if (b.s >= s && b.e <= e) S.del(b.key);
+      else if (b.s < s && b.e > e) { const f = S.recs.get(b.key).f; S.put(b.key, { e: at(d, s) }); mk(d, e, b.e, f.title, f.desc); }
+      else S.put(b.key, b.s < s ? { e: at(d, s) } : { s: at(d, e) });
+    }
+  });
+}
+export function paint(d, s, e, k, t = '') {
+  return S.batch(() => {
+    // 같은 색에 이어 칠하면 한 덩어리로 늘린다. 이름을 붙인 일정에 맞닿기만 한 것은 따로 둔다.
+    const near = t ? [] : day(d).blocks.filter(b => b.own && b.k === k && b.tag && (b.auto ? b.s <= e && b.e >= s : b.s < e && b.e > s));
+    const main = near.find(b => !b.auto) || near[0];
+    const from = Math.min(s, ...near.map(b => b.s)), to = Math.max(e, ...near.map(b => b.e));
+    const names = near.filter(b => !b.auto).map(b => b.t).join(' / ') || t || catName(k);
+    near.forEach(b => b !== main && S.del(b.key));
+    erase(d, from, to, main?.key);
+    if (main) { S.put(main.key, { title: writeTitle(k, names), s: at(d, from), e: at(d, to) }); return main.key; }
+    return mk(d, from, to, writeTitle(k, names)).key;
+  });
+}
+const counted = list => list.filter(b => b.tag && b.k !== REST && b.k !== MEAL);
+export function total(list) {
+  let sum = 0, end = D0;
+  for (const b of counted(list)) { const a = Math.max(b.s, end); if (b.e > a) { sum += b.e - a; end = b.e; } }
+  return sum;
+}
+export function byColor(lists) { const o = {}; for (const l of lists) for (const b of counted(l)) o[b.k] = (o[b.k] || 0) + b.e - b.s; return o; }
+export function byColorAll(list) { const o = {}; for (const b of list) if (b.tag && b.k !== MEAL) o[b.k] = (o[b.k] || 0) + b.e - b.s; return o; }
+export function lanes(list) { // 겹친 일정은 칸을 나눠 그린다
+  const out = []; let g = [], end = -1;
+  const close = () => { const n = Math.min(3, Math.max(1, ...g.map(b => b.lane + 1))); g.forEach(b => { b.lanes = n; b.lane = Math.min(b.lane, n - 1); }); g = []; };
+  for (const x of list) {
+    const b = { ...x }; if (b.s >= end) { close(); end = -1; }
+    const used = g.filter(y => y.e > b.s).map(y => y.lane); b.lane = 0; while (used.includes(b.lane)) b.lane++;
+    g.push(b); out.push(b); end = Math.max(end, b.e);
+  }
+  close(); return out;
+}
+export const clock = m => `${Math.floor(m / 60) % 24}:${pad(m % 60)}`;
+
+// ---- 꾸미기: 그날의 펜 색과 도장 ----
+export const penName = d => day(d).pen || PENS[[5, 0, 2, 1, 3, 4, 1][new Date(at(d, 720)).getDay()]][0];
+export const penColor = d => PENS.find(p => p[0] === penName(d))[1];
+function swapLine(d, type, t) { // 하루에 하나뿐인 표시를 바꾼다
+  const r = record(d); if (!r) { if (t) addMark(d, type, t); return; }
+  const l = r.f.desc.split('\n'), bar = l.findIndex(x => /^\s*-{3,}\s*$/.test(x)), i = l.findIndex((x, n) => (bar < 0 || n < bar) && parseLine(x)?.type === type);
+  if (i < 0) { if (t) addMark(d, type, t); } else { S.put(r.key, { desc: setLine(r.f.desc, i, t ? writeLine(type, t) : null) }); tidyRecord(r.key); }
+}
+export const setPen = (d, name) => swapLine(d, 'pen', name);
+export const setStamp = (d, t) => swapLine(d, 'stamp', t);
+
+// ---- 찾기 ----
+export function search(q) {
+  q = q.trim().toLowerCase(); if (!q) return [];
+  const out = [], hit = (d, what, t) => t && t.toLowerCase().includes(q) && out.push({ day: d, what, t });
+  for (const [d, o] of build()) {
+    hit(d, '한마디', o.say); hit(d, '일기', o.diary);
+    o.items.forEach(i => hit(d, { todo: '할 일', goal: '목표', memo: '쪽지', month: '이달의 메모', habit: '습관', dday: '디데이' }[i.type], todoOf(i).t));
+    o.blocks.forEach(b => b.rs >= D0 && hit(d, clock(b.s), b.t)); o.allday.forEach(b => b.first && hit(d, '종일', b.t));
+  }
+  build().undated.forEach(i => hit('', '할 일', i.t));
+  return out.sort((a, b) => a.day < b.day ? 1 : -1);
+}
+export { addMonths };
