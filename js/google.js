@@ -2,6 +2,7 @@
 import { CONFIG, APP } from '../config.js';
 import * as S from './store.js';
 import * as M from './model.js';
+import * as O from './org.js';
 import { RECORD, recordSay, htmlToText, textToDesc, mergeRecord, mergeTitle, parseTitle, googleColor, parseSettings, writeSettings } from './syntax.js';
 import { parse, ymd, addDays, addMonths, today } from './dates.js';
 
@@ -146,6 +147,14 @@ async function pull(src, id, from, to, extra) {
   }
   return n;
 }
+// 브랜드의 공개 캘린더: 지금 가진 '일정 보기' 권한으로 읽기만 한다. 읽지 못해도 내 기록을 맞추는 일은 멈추지 않는다
+async function pullOrg() {
+  const list = [];
+  try { await pages(`${cals(O.org.id)}/events`, { singleEvents: 'true', maxResults: '2500', timeMin: parse(addDays(today(), -400)).toISOString(), timeMax: parse(addDays(today(), 800)).toISOString() }, ev => { if (ev.status === 'cancelled' || !ev.start || !ev.end) return; const f = read(ev); list.push({ id: ev.id, t: f.title, s: f.s, e: f.e, ...(f.desc && { desc: f.desc }), ...(ev.htmlLink && { link: ev.htmlLink }) }); }); }
+  catch (e) { if (e.code === 401 || e.message === 'offline') throw e; return e.code === 403 || e.code === 404 ? O.put(null) : 0; }
+  return O.put(list);
+}
+export const pullOrgNow = async () => { if (alive() && S.meta.readOn && O.due(6e4)) try { if (await pullOrg()) S.emit('merge'); } catch (_) {} };
 async function pullNew(id, from, to) { // 지난번 뒤로 바뀐 것만 (지운 것도 함께 온다)
   let n = 0;
   await pages(`${cals(id)}/events`, { singleEvents: 'true', showDeleted: 'true', maxResults: '2500', timeMin: parse(from).toISOString(), timeMax: parse(to).toISOString(), updatedMin: S.meta.since }, ev => { n += take('cal', ev); });
@@ -274,11 +283,12 @@ export async function sync(all) {
       await pushEvents(cal);
       if (S.meta.tasksOn) n += await syncTasks();
       if (full && S.meta.readOn) {
-        const show = others.filter(c => c.id !== cal && c.selected && !c.deleted && c.accessRole !== 'freeBusyReader');
+        const show = others.filter(c => c.id !== cal && c.id !== O.org?.id && c.selected && !c.deleted && c.accessRole !== 'freeBusyReader');
         for (const c of show) try { n += await pull('main', c.id, from, to, { cal: c.id }); } catch (e) { if (e.code !== 403 && e.code !== 404) throw e; }
         for (const r of [...S.recs.values()]) if (r.src === 'main' && !show.some(c => c.id === r.cal)) { S.recs.delete(r.key); S.later(r.key); n++; }
         for (const r of S.recs.values()) if (r.src === 'main' && r.cal.includes('#holiday@')) r.holiday = /^(공휴일|public holiday)/i.test(r.f.desc);
       }
+      if (full && S.meta.readOn && O.due(36e5)) n += await pullOrg();
       if (full) wide = Date.now();
       if (n || status.both || again) S.emit('merge');
     } while (again && ++turns < 4);

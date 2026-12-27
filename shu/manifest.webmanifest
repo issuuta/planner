@@ -1,9 +1,10 @@
 {
- "name": "이슈타 플래너 2027 (구글 캘린더 스킨)",
- "short_name": "이슈타 플래너",
+ "name": "삼육보건대학교 | 이슈타 플래너 2027",
+ "short_name": "삼육보건대학교",
  "lang": "ko",
+ "id": "/planner/shu/",
  "start_url": "./",
- "scope": "../",
+ "scope": "./",
  "display": "standalone",
  "background_color": "#DFDBD2",
  "theme_color": "#DFDBD2",

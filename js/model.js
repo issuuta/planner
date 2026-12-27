@@ -1,6 +1,7 @@
 // 화면이 쓰는 모양: 하루에 무엇이 있는지 모으고, 고치는 일을 일정과 할 일의 글자로 바꾼다.
 import { APP } from '../config.js';
 import * as S from './store.js';
+import * as O from './org.js';
 import { REST, MEAL, PENS, COLORS, parseTitle, writeTitle, parseRecord, parseLine, writeLine, setLine, addLine, setDiary as putDiary, recordSay, recordTitle, parseSettings, writeSettings } from './syntax.js';
 import { parse, ymd, addDays, addMonths, daysBetween, monthDays, pad } from './dates.js';
 
@@ -23,7 +24,7 @@ export function saveSettings(patch) {
 const DISH = /^(아침|점심|저녁|야식|식사)$/, hhmm = ms => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const LONG = 400; // 여러 날 일정은 이만큼까지 날마다 보여 준다
 let iv = -1, map = null;
-const blank = () => ({ record: null, say: '', diary: '', items: [], blocks: [], allday: [], timed: [], holiday: '', pen: '', stamps: [] });
+const blank = () => ({ record: null, say: '', diary: '', items: [], blocks: [], allday: [], timed: [], org: [], holiday: '', pen: '', stamps: [] });
 function build() {
   if (iv === S.rev()) return map;
   map = new Map(); map.undated = []; map.ddays = []; map.bars = []; map.habits = new Map(); iv = S.rev();
@@ -77,27 +78,41 @@ function build() {
       if (e <= D1) break;
     }
   }
+  const mine = new Set([...S.recs.values()].filter(r => !r.gone && r.src === 'cal').map(r => r.f.title + '|' + r.f.s + '|' + r.f.e));
+  for (const e of O.events()) { // 브랜드의 공개 일정. 내 일정으로 담은 것은 내 것만 보인다
+    if (mine.has(e.t + '|' + e.s + '|' + e.e)) continue;
+    const all = typeof e.s === 'string', from = all ? e.s : ymd(new Date(e.s)), n = Math.max(1, all ? daysBetween(e.s, e.e) : daysBetween(from, ymd(new Date(e.e - 1))) + 1), b = { key: 'org' + e.id, t: e.t || '(제목 없음)', k: 0, ro: true, org: 1, n };
+    for (let i = 0; i < Math.min(LONG, n); i++) day(addDays(from, i)).org.push({ ...b, i, at: all || i ? '' : hhmm(e.s) });
+    if (n > 1) map.bars.push({ ...b, from, to: addDays(from, n - 1) });
+  }
   for (const o of map.values()) {
+    o.org.sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
     o.blocks.sort((a, b) => a.s - b.s || b.e - a.e); o.timed.sort((a, b) => a.s - b.s);
     o.items.sort((a, b) => a.type === 'todo' && b.type === 'todo' && a.line === 'task' && b.line === 'task' ? (a.pos < b.pos ? -1 : 1) : 0);
   }
   map.undated.sort((a, b) => a.pos < b.pos ? -1 : 1);
-  map.bars.sort((a, b) => a.from < b.from ? -1 : a.from > b.from ? 1 : a.to > b.to ? -1 : a.to < b.to ? 1 : a.key < b.key ? -1 : 1);
+  map.bars.sort((a, b) => (a.org || 0) - (b.org || 0) || (a.from < b.from ? -1 : a.from > b.from ? 1 : a.to > b.to ? -1 : a.to < b.to ? 1 : a.key < b.key ? -1 : 1));
   return map;
 }
 const EMPTY = blank();
 export const day = d => build().get(d) || EMPTY;
 export const of = (d, type) => day(d).items.filter(i => i.type === type);
 // 한 줄(한 주)에 걸치는 여러 날 일정: 몇 번째 칸부터 몇 칸, 몇 번째 층인지. 층이 lanes를 넘으면 그 날들의 '더 있음'으로 센다
-export function bars(from, len, lanes) {
-  const to = addDays(from, len - 1), top = Array(len).fill(0), over = Array(len).fill(0), used = [], list = [];
+// 브랜드의 일정은 내 일정 다음에 놓는다. see(날, 막대 층 수)가 그날 보이는 내 것의 줄 수를 알려 주면, 내 것을 밀어낼 자리에는 가는 줄(thin)로만 긋는다
+export function bars(from, len, lanes, see) {
+  const to = addDays(from, len - 1), top = Array(len).fill(0), over = Array(len).fill(0), used = [], line = [], list = []; let mine = null;
+  const put = (rows, a, z) => { let l = 0; while (rows[l]?.some(([x, y]) => a <= y && z >= x)) l++; return l; };
   for (const b of build().bars) {
     if (b.from > to || b.to < from) continue;
-    const a = Math.max(0, daysBetween(from, b.from)), z = Math.min(len - 1, daysBetween(from, b.to));
-    let l = 0; while (used[l]?.some(([x, y]) => x <= z && y >= a)) l++;
+    const a = Math.max(0, daysBetween(from, b.from)), z = Math.min(len - 1, daysBetween(from, b.to)), seg = { ...b, at: a, len: z - a + 1, open: b.from >= from, shut: b.to <= to }; let l = put(used, a, z);
+    if (b.org && see) {
+      mine ||= [...top]; let push = l >= lanes; for (let i = a; i <= z; i++) if (see(i, Math.max(l + 1, top[i])) < see(i, mine[i], true)) push = true;
+      if (push && (l = put(line, a, z)) < 2) { (line[l] ||= []).push([a, z]); list.push({ ...seg, lane: l, thin: 1 }); continue; }
+      if (push) l = lanes;
+    }
     if (l >= lanes) { for (let i = a; i <= z; i++) over[i]++; continue; }
     (used[l] ||= []).push([a, z]); for (let i = a; i <= z; i++) top[i] = Math.max(top[i], l + 1);
-    list.push({ ...b, at: a, len: z - a + 1, lane: l, open: b.from >= from, shut: b.to <= to });
+    list.push({ ...seg, lane: l });
   }
   return { list, top, over };
 }
@@ -105,7 +120,7 @@ export function bars(from, len, lanes) {
 // 하루 한 쪽은 새벽 6시부터라 새벽 일정이 앞날 쪽에 적히지만, 목록에서는 달력의 날짜를 따른다
 export function events(d) {
   const o = day(d), long = build().bars.filter(b => b.timed && b.from <= d && d <= b.to).map(b => { const i = daysBetween(b.from, d); return { ...b, i, n: daysBetween(b.from, b.to) + 1, at: i ? '' : hhmm(b.s) }; });
-  return [...o.allday, ...long, ...o.timed];
+  return [...o.allday, ...long, ...o.timed, ...o.org];
 }
 export const undated = () => build().undated;
 // 할 일 상자: 보는 동안(달, 주, 날)의 할 일은 남은 것 먼저 날짜 순서로, 날짜 없는 것은 따로. 다른 날로 넘긴 것은 그날 쪽에만 보인다
@@ -256,7 +271,7 @@ export function search(q) {
   for (const [d, o] of build()) {
     hit(d, '한마디', o.say); hit(d, '일기', o.diary);
     o.items.forEach(i => hit(d, { todo: '할 일', goal: '목표', memo: '쪽지', month: '이달의 메모', habit: '습관', dday: '디데이' }[i.type], todoOf(i).t));
-    o.blocks.forEach(b => b.rs >= D0 && hit(d, clock(b.s), b.t)); o.allday.forEach(b => b.first && hit(d, '종일', b.t));
+    o.blocks.forEach(b => b.rs >= D0 && hit(d, clock(b.s), b.t)); o.allday.forEach(b => b.first && hit(d, '종일', b.t)); o.org.forEach(b => b.i || hit(d, O.org.name, b.t));
   }
   build().undated.forEach(i => hit('', '할 일', i.t));
   return out.sort((a, b) => a.day < b.day ? 1 : -1);

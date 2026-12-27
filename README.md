@@ -45,6 +45,7 @@
 - `js/store.js` 브라우저에 두는 사본, 되돌리기
 - `js/model.js` 하루, 한 주, 한 달로 모으기
 - `js/google.js` 로그인, 캘린더, 할 일
+- `js/org.js` 브랜드가 함께 보여 주는 공개 캘린더
 - `js/views.js`, `js/app.js`, `css/app.css` 화면
 - `brands.js`, `brands/` 브랜드별 주소와 로고 (더하는 법은 SETUP.md)
 - 글꼴은 Poor Story, Nunito, IBM Plex Sans KR, Gowun Dodum (모두 SIL OFL, Google Fonts에서 불러옴)

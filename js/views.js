@@ -4,7 +4,8 @@ import * as G from './google.js';
 import { COLORS, MEAL, PENS } from './syntax.js';
 import { parse, today, addDays, weekStart, WEEK, dow, dday, monthDays, pad, daysBetween } from './dates.js';
 import { APP, CONFIG, VERSION } from '../config.js';
-import { BASE, logo } from './brand.js';
+import { BASE, BRAND, logo } from './brand.js';
+import * as O from './org.js';
 const TICK = '<svg viewBox="0 0 12 12"><path d="M2.800 6.300l2.200 2.200 4.300-4.800"/></svg>';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -16,6 +17,7 @@ const P = {
   undo: 'M8.5 6L5 9.5 8.5 13M5.5 9.5H14a5 5 0 0 1 0 10h-3.5', redo: 'M15.5 6L19 9.5 15.5 13M18.5 9.5H10a5 5 0 0 0 0 10h3.5',
   month: 'M5 6.5h14v13H5zM5 10.5h14M9 4.5v4M15 4.5v4M9 14h.01M12 14h.01M15 14h.01M9 17h.01M12 17h.01', week: 'M4.5 6h15v12h-15zM9.5 6v12M14.5 6v12', day: 'M7 4.5h7.5L18 8v11.5H7zM14 4.5V8.5h4M9.8 12h5.4M9.8 15.5h5.4',
   side: 'M4.5 6h15v12h-15zM14 6v12', x: 'M7 7l10 10M17 7L7 17', plus: 'M12 6v12M6 12h12', link: 'M10.2 13.8l3.6-3.6M9.4 10.6l-2 2a2.9 2.9 0 0 0 4.1 4.1l2-2M14.6 13.4l2-2a2.9 2.9 0 0 0-4.1-4.1l-2 2',
+  mark: 'M7.5 4.5h9v15L12 15.800 7.500 19.500z', share: 'M12 14.500V3.800M8.300 7.300L12 3.600l3.700 3.700M8.500 10.500H6v9.500h12v-9.500h-2.500',
   text: 'M6 18.5h12M8.2 15.2l.7-2.8 6.8-6.8 2.1 2.1-6.8 6.8z', deco: 'M12 4.8l1.9 4.6 4.9.4-3.7 3.2 1.1 4.8-4.2-2.6-4.2 2.6 1.1-4.8-3.7-3.2 4.9-.4z', pens: 'M7 19.5l1-4L16.5 7l3 3L11 18.5zM14.5 9l3 3',
   set: 'M12 9.200a2.800 2.800 0 1 1 0 5.600 2.800 2.800 0 0 1 0-5.600zM10.700 4.500h2.600l.5 2.100 1.700.7 1.900-1.100 1.800 1.800-1.100 1.900.7 1.700 2.100.5v2.600l-2.100.5-.7 1.700-.1-.1 1.200 2-1.800 1.800-1.900-1.100-1.700.7-.5 2.100h-2.600l-.5-2.100-1.700-.7-1.900 1.100-1.800-1.800 1.100-1.900-.7-1.700-2.100-.5v-2.600l2.100-.5.7-1.700-1.100-1.900 1.800-1.800 1.900 1.100 1.700-.7z', more: 'M6 12h.01M12 12h.01M18 12h.01',
 };
@@ -50,15 +52,16 @@ function taskRows(d, some) {
   return [n, out];
 }
 // 그날의 일정: 종일과 여러 날, 그다음 시작 시간 순서
-function eventRows(d) {
-  const l = M.events(d);
-  return [l.length + 1, l.map(b => `<li class="row ev ${b.k ? 'k' + b.k : ''}"><span class="cat">${b.n > 1 ? `${b.i + 1}/${b.n}일` : b.at || '종일'}</span><button class="tx" data-act="open-event" data-key="${b.key}" data-day="${d}" title="${esc(b.t)}"><i></i><span class="ln">${esc(b.t)}</span></button></li>`).join('') + `<li class="row add"><span class="cat"></span><button class="tx" data-act="event-new" data-day="${d}"><span class="ln quiet">${l.length ? '일정 더하기' : '일정이 없어요. 눌러서 더하기'}</span></button></li>`];
+// 폰에서는 일정이 많아도 할 일이 너무 내려가지 않게 다섯 개까지만 펴 두고 나머지는 접는다
+function eventRows(d, fold) {
+  const all = M.events(d), l = fold && all.length > 6 ? all.slice(0, 5) : all, hid = all.length - l.length;
+  return [l.length + 1, l.map(b => `<li class="row ev ${b.k ? 'k' + b.k : ''} ${b.org ? 'org' : ''}"><span class="cat">${b.n > 1 ? `${b.i + 1}/${b.n}일` : b.at || '종일'}</span><button class="tx" data-act="open-event" data-key="${b.key}" data-day="${d}" title="${esc(b.t)}"><i></i><span class="ln">${esc(b.t)}</span>${b.org ? `<small>${esc(O.org.tag)}</small>` : ''}</button></li>`).join('') + (hid ? `<li class="row"><span class="cat"></span><button class="tx" data-act="ev-all" data-day="${d}"><span class="ln quiet">${hid}개 더 보기</span></button></li>` : '') + `<li class="row add"><span class="cat"></span><button class="tx" data-act="event-new" data-day="${d}"><span class="ln quiet">${l.length ? '일정 더하기' : '일정이 없어요. 눌러서 더하기'}</span></button></li>`];
 }
 const LINES = 14; // 컴퓨터의 하루 한 쪽에서 할 일과 일정이 나눠 쓰는 줄 수
-function dayLists(d, phone, some) {
-  const [t, tasks] = taskRows(d, some), [e, evs] = eventRows(d), m = Math.min(e, Math.max(5, LINES - t)), n = phone ? Math.max(5, t) : LINES - m;
-  return `${lab('TASKS', 'tasks')}<ul class="rows ${t > n ? 'long' : ''}" style="--n:${n}">${tasks}${blank(d).repeat(Math.max(0, n - t))}</ul>
-    <div class="lab evs" style="--n:${n}"><span>EVENTS</span></div><ul class="rows evl ${e > m ? 'long' : ''}" style="--n:${m};--m:${n}">${evs}</ul>`;
+function dayLists(d, phone, some, unfold) {
+  const [t, tasks] = taskRows(d, some), [e, evs] = eventRows(d, phone && !unfold), m = Math.min(e, Math.max(5, LINES - t)), n = phone ? Math.max(5, t) : LINES - m;
+  return `${lab('EVENTS', 'evs')}<ul class="rows evl ${e > m ? 'long' : ''}" style="--n:${m}">${evs}</ul>
+    <div class="lab tasks" style="--m:${m}"><span>TASKS</span></div><ul class="rows tkl ${t > n ? 'long' : ''}" style="--n:${n};--m:${m}">${tasks}${blank(d).repeat(Math.max(0, n - t))}</ul>`;
 }
 export function timetable(d, mini) {
   const list = M.lanes(M.day(d).blocks), now = new Date(), nm = now.getHours() * 60 + now.getMinutes();
@@ -94,7 +97,7 @@ function dayPage(d, st, side) {
   return `<article class="page day ${side}" data-day="${d}" style="--pen:${M.penColor(d)};--penl:${M.penColor(d)}33"><button class="flag ${o.diary ? 'on' : ''}" data-act="diary" data-day="${d}">일기</button>${side === 'r' ? logo() : ''}
   <div class="L">${lab('DATE', 'dt')}<div class="date"><button data-act="pick-day" data-day="${d}" aria-label="날짜 고르기"><span>${d.replaceAll('-', '')} <b>${w}</b></span></button>${stamp(o)}${o.holiday ? `<small class="sun">${esc(o.holiday)}</small>` : ''}</div>
     ${lab('COMMENT', 'comment')}<div class="cm"><input class="say" id="say-${d}" data-edit="say" data-day="${d}" value="${esc(o.say)}" placeholder="오늘의 한마디" aria-label="오늘의 한마디" maxlength="200" autocomplete="off"></div>
-    ${dayLists(d, st.mode === 'phone', side === 'r' && st.mode === 'spread' ? [] : M.someday(d, d))}
+    ${dayLists(d, st.mode === 'phone', side === 'r' && st.mode === 'spread' ? [] : M.someday(d, d), st.evAll === d)}
     ${lab('LINKS', 'links')}<div class="slots">${slots(d)}</div></div>
   <div class="R">${lab('D-DAY', 'dl')}<button class="dd" data-act="${dd ? 'dday-menu' : 'dday-new'}" ${dd ? `data-ref="${ref(dd, dd.day)}"` : ''}>${dd ? `${esc(dd.t)} <b>${dday(d, dd.day)}</b>` : '<i>+ D-day</i>'}</button>
     ${lab('TOTAL TIME', 'tot')}<div class="total">${sum ? hm(sum, true) : '<i>0<small>H</small></i>'}</div>
@@ -110,10 +113,10 @@ function stack(o) { // 하루에 쓴 시간을 색깔별로 이은 작은 막대
   const by = M.byColorAll(o.blocks), sum = M.total(o.blocks), all = Object.values(by).reduce((a, b) => a + b, 0);
   return all ? `<div class="stk"><span>${Object.entries(by).map(([k, m]) => `<i class="k${k}" style="width:${Math.min(100, m / 6.3)}%"></i>`).join('')}</span><small>${sum ? hm(sum) : ''}</small></div>` : '';
 }
-const line = (x, d) => `<span class="en ${x.ev || x.dd ? 'ev' : ''} ${x.k ? 'k' + x.k : ''} ${x.st || ''}"><i></i><span>${esc(x.t)}</span>${x.todo ? x.st ? mark(x.st) : '<b class="bx"></b>' : ''}</span>`;
-const entries = (o, d) => [...o.items.filter(x => x.type === 'dday').map(x => ({ t: x.t, dd: 1 })), ...M.events(d).filter(b => !(b.n > 1)).map(b => ({ t: b.t, k: b.k, ev: 1 })), ...o.items.filter(x => x.type === 'todo').map(x => ({ ...M.todoOf(x), todo: 1 }))];
+const line = (x, d) => `<span class="en ${x.ev || x.dd ? 'ev' : ''} ${x.org ? 'org' : ''} ${x.k ? 'k' + x.k : ''} ${x.st || ''}"><i></i><span>${esc(x.t)}</span>${x.todo ? x.st ? mark(x.st) : '<b class="bx"></b>' : ''}</span>`;
+const entries = (o, d) => [...o.items.filter(x => x.type === 'dday').map(x => ({ t: x.t, dd: 1 })), ...M.events(d).filter(b => !(b.n > 1)).map(b => ({ t: b.t, k: b.k, ev: 1, org: b.org })), ...o.items.filter(x => x.type === 'todo').map(x => ({ ...M.todoOf(x), todo: 1 }))];
 // 여러 날 일정: 날짜 칸 위에 끊기지 않는 막대로 그린다. 이름은 왼쪽 끝에 한 번
-const bars = (w, row) => w.list.map(b => `<button class="mb ${b.k ? 'k' + b.k : ''} ${b.open ? 'a' : ''} ${b.shut ? 'z' : ''} ${b.ro ? 'ro' : ''}" style="--c:${b.at};--w:${b.len};--l:${b.lane};--r:${row}" data-act="open-event" data-key="${b.key}" title="${esc(b.t)}" aria-label="${esc(b.t)}, ${md(b.from)}부터 ${md(b.to)}까지"><span>${esc(b.t)}</span></button>`).join('');
+const bars = (w, row) => w.list.map(b => `<button class="mb ${b.k ? 'k' + b.k : ''} ${b.open ? 'a' : ''} ${b.shut ? 'z' : ''} ${b.org ? 'org' : b.ro ? 'ro' : ''} ${b.thin ? 'thin' : ''}" style="--c:${b.at};--w:${b.len};--l:${b.lane};--r:${row}" data-act="open-event" data-key="${b.key}" title="${esc(b.t)}" aria-label="${esc(b.t)}, ${md(b.from)}부터 ${md(b.to)}까지"><span>${esc(b.t)}</span></button>`).join('');
 const checks = (l, kind, d, dotted) => l.map(x => `<li class="ck ${x.done ? 'done' : ''} ${dotted}"><button class="sq" data-act="tick" data-ref="${ref(x)}" role="checkbox" aria-checked="${!!x.done}" aria-label="${esc(x.t)}">${x.done ? TICK : ''}</button><input class="ln" id="g-${x.key}-${x.line}" data-edit="${kind}" data-ref="${ref(x)}" value="${esc(x.t)}" aria-label="목표" autocomplete="off"></li>`).join('');
 const more = (what, n) => `<li class="ck"><button class="ghost" data-act="all" data-what="${what}">${n}개 더 보기</button></li>`;
 const addLine = (id, what, ph, cls = '') => `<li class="ck ${cls}"><span class="sq off"></span><input class="ln" id="${id}" data-add="${what}" placeholder="${ph}" aria-label="${ph}" enterkeyhint="done" autocomplete="off"></li>`;
@@ -124,13 +127,15 @@ function taskBox(a, z, cap, less) {
   const l = M.tasks(a, z), u = M.someday(a, z), part = (x, n, what) => x.length <= n + 1 ? x.map(task).join('') : x.slice(0, n).map(task).join('') + more(what, x.length - n);
   return `<section class="s-todo">${tape('TASKS', 3)}<ul class="${cap < 5 ? 'tight' : ''}">${part(l, cap, 'tasks')}<li class="cksep"><span>날짜 없는 할 일</span></li>${part(u, less, 'undated')}${cap < 7 && u.length > less ? '' : addLine('add-undated', 'todo|', '날짜 없이 적기', 'dash')}</ul></section>`;
 }
-// 한 주의 하루 칸처럼 자리가 모자랄 때: 할 일과 일정이 어느 쪽도 다 밀려나지 않게 나눈다
+// 한 주의 하루 칸처럼 자리가 모자랄 때: 일정과 할 일이 어느 쪽도 다 밀려나지 않게 나눈다
 export function share(a, b, room) { if (a + b <= room) return [a, b]; const n = Math.min(a, Math.max(Math.ceil(room / 2), room - b)); return [n, Math.min(b, room - n)]; }
+// 월간 칸에서 막대가 몇 층일 때 내 것이 몇 줄 보이는지. alone이면 브랜드의 일정이 하나도 없을 때
+const seen = (from, m, phone) => (i, top, alone) => { const d = addDays(from, i), o = M.day(d); if (d.slice(0, 7) !== m) return 0; const l = entries(o, d), n = l.filter(x => !x.org).length, room = Math.max(0, (phone ? 3 : 2) - top - (phone && o.stamps.length ? 1 : 0)); return (alone ? n : l.length) <= room + 1 ? n : Math.min(n, room); };
 function viewMonth(st) {
   const m = st.date.slice(0, 7), one = m + '-01', a = weekStart(one), n = Math.ceil((daysBetween(a, one) + monthDays(one)) / 7), phone = st.mode === 'phone';
   let cells = '', over = '', w;
   for (let i = 0; i < n * 7; i++) {
-    if (i % 7 === 0) { w = M.bars(addDays(a, i), 7, 2); over += bars(w, i / 7); }
+    if (i % 7 === 0) { w = M.bars(addDays(a, i), 7, 2, seen(addDays(a, i), m, phone)); over += bars(w, i / 7); }
     const top = w.top[i % 7], room = (phone ? 3 : 2) - top; // 날짜 아래에 적을 수 있는 줄 수. 하나만 넘치면 '+1' 대신 그 줄을 적는다
     const d = addDays(a, i), o = M.day(d), out = d.slice(0, 7) !== m, l = out ? [] : entries(o, d), now = d === today();
     const badge = phone && !out ? stamp(o) : '', all = l.length + (out ? 0 : w.over[i % 7]), fit = Math.max(0, room - !!badge), left = all <= fit + 1 && !(out ? 0 : w.over[i % 7]) ? all : fit;
@@ -148,14 +153,14 @@ function viewMonth(st) {
 function weekNo(d) { const x = parse(d); x.setDate(x.getDate() + 3 - (x.getDay() + 6) % 7); const y = new Date(x.getFullYear(), 0, 4); return 1 + Math.round(((x - y) / 864e5 - 3 + (y.getDay() + 6) % 7) / 7); }
 function viewWeek(st) {
   const a = weekStart(st.date), days = [0, 1, 2, 3, 4, 5, 6].map(i => addDays(a, i)), phone = st.mode === 'phone', z = days[6], td = today();
-  const wb = M.bars(a, 7, phone ? 4 : 3), sb = phone && wb.list.length ? wb : null; // 폰의 한 주는 날이 아래로 쌓이므로, 이어지는 일정은 맨 위에 한 주를 가로로 놓고 잇는다
+  const wb = phone ? M.bars(a, 7, 4) : M.bars(a, 7, 3, (i, top) => Math.min(7 - top, M.of(days[i], 'todo').length + M.of(days[i], 'dday').length + M.events(days[i]).filter(b => !b.org && !(b.n > 1)).length)), sb = phone && wb.list.length ? wb : null; // 폰의 한 주는 날이 아래로 쌓이므로, 이어지는 일정은 맨 위에 한 주를 가로로 놓고 잇는다
   const cols = days.map((d, n) => {
-    const o = M.day(d), l = o.items.filter(i => i.type === 'todo'), sum = M.total(o.blocks), top = phone ? 0 : wb.top[n], ev = [...o.items.filter(x => x.type === 'dday').map(x => ({ t: '! ' + x.t })), ...M.events(d).filter(b => phone || !(b.n > 1)).map(b => ({ ...b, no: b.n > 1 ? `${b.i + 1}/${b.n}일` : '' }))];
-    const [nt, ne] = phone ? [l.length, ev.length] : share(l.length, ev.length, 7 - top), hid = l.length - nt + ev.length - ne + (phone ? 0 : wb.over[n]); // 할 일 먼저, 그 아래 일정
+    const o = M.day(d), l = o.items.filter(i => i.type === 'todo'), sum = M.total(o.blocks), top = phone ? 0 : wb.top[n], ev = [...o.items.filter(x => x.type === 'dday').map(x => ({ t: '! ' + x.t })), ...M.events(d).filter(b => !(b.n > 1) || phone && !b.org).map(b => ({ ...b, no: b.n > 1 ? `${b.i + 1}/${b.n}일` : '' }))];
+    const [ne, nt] = phone ? [ev.length > 6 ? 5 : ev.length, l.length] : share(ev.length, l.length, 7 - top), hid = l.length - nt + ev.length - ne + (phone ? 0 : wb.over[n]); // 일정 먼저, 그 아래 할 일
     const tasks = l.slice(0, nt).map(x0 => { const x = M.todoOf(x0); return `<div class="en ${x.k ? 'k' + x.k : ''} ${x.st}"><i></i><span>${esc(x.t)}</span><button data-act="status" data-ref="${ref(x0, d)}" aria-label="${esc(x.t)}: ${SAY[x.st]}">${x.st ? mark(x.st) : '<b class="bx"></b>'}</button></div>`; }).join('');
-    const evs = ev.slice(0, ne).map(b => b.key ? `<button class="en ev ${b.k ? 'k' + b.k : ''}" data-act="open-event" data-key="${b.key}">${b.at ? `<time>${b.at}</time>` : ''}<span>${esc(b.t)}</span>${b.no ? `<small>${b.no}</small>` : ''}</button>` : `<span class="en ev"><span>${esc(b.t)}</span></span>`).join('');
+    const evs = ev.slice(0, ne).map(b => b.key ? `<button class="en ev ${b.k ? 'k' + b.k : ''} ${b.org ? 'org' : ''}" data-act="open-event" data-key="${b.key}">${b.at ? `<time>${b.at}</time>` : ''}<span>${esc(b.t)}</span>${b.no ? `<small>${b.no}</small>` : ''}</button>` : `<span class="en ev"><span>${esc(b.t)}</span></span>`).join('');
     return `<section class="wd ${d === td ? 'now' : ''}" data-act="open" data-day="${d}" style="--pen:${M.penColor(d)}"><button class="wn" data-act="open" data-day="${d}" aria-label="${+d.slice(5, 7)}월 ${+d.slice(8)}일 펼치기"><span class="dn ${tone(d)}">${+d.slice(8)}</span><small class="${tone(d)}">${DAY[dow(d)]}</small>${stamp(o)}</button>
-      <p class="wc">${esc(o.say)}</p><div class="wl">${top ? `<i class="gap" style="--l:${top}"></i>` : ''}${tasks}${tasks && evs ? '<i class="tw"></i>' : ''}${evs}${hid ? `<em>+${hid}</em>` : ''}<input class="ln" id="add-week-${d}" data-add="todo|${d}" placeholder="${phone ? '+ 할 일' : '+'}" aria-label="${+d.slice(8)}일 할 일 적기" autocomplete="off"></div>
+      <p class="wc">${esc(o.say)}</p><div class="wl">${top ? `<i class="gap" style="--l:${top}"></i>` : ''}${evs}${phone && hid ? `<em>일정 ${hid}개 더 보기</em>` : ''}${tasks && evs ? '<i class="tw"></i>' : ''}${tasks}${!phone && hid ? `<em>+${hid}</em>` : ''}<input class="ln" id="add-week-${d}" data-add="todo|${d}" placeholder="${phone ? '+ 할 일' : '+'}" aria-label="${+d.slice(8)}일 할 일 적기" autocomplete="off"></div>
       <div class="ws">${sum ? hm(sum) : ''}</div>${phone ? stack(o) : `<button class="wt" data-act="open" data-day="${d}" aria-label="시간표 펼치기">${timetable(d, true)}</button>`}</section>`;
   }).join('');
   const by = Object.entries(M.byColor(days.map(d => M.day(d).blocks))).sort((x, y) => y[1] - x[1]), top = by[0]?.[1] || 1, all = by.reduce((s, x) => s + x[1], 0), hs = M.habits(st.date);
@@ -202,14 +207,27 @@ function bar(st) {
 export function shell(st) {
   const [c, t] = syncText();
   return `<main class="stage v-${st.view}">${st.view === 'day' ? viewDay(st) : st.view === 'week' ? viewWeek(st) : viewMonth(st)}</main>${bar(st)}
-  <div class="chips ${st.tray && st.view === 'day' ? 'up' : ''}">${S.meta.sample ? '<button class="chipb" data-act="clear-sample">예시 내용이에요. 비우고 시작하기</button>' : ''}<button class="chipb sync ${c}" data-act="sync" ${c === 'bad' ? '' : 'hidden'}>${t}</button></div>`;
+  <div class="chips ${st.tray && st.view === 'day' ? 'up' : ''}">${S.meta.sample ? '<button class="chipb" data-act="clear-sample">예시 내용이에요. 비우고 시작하기</button>' : ''}${st.home ? `<span class="chipb hm"><button data-act="home">${icon('mark')}${homeWord()}</button><button data-act="home-no" aria-label="닫기">${icon('x')}</button></span>` : ''}<button class="chipb sync ${c}" data-act="sync" ${c === 'bad' ? '' : 'hidden'}>${t}</button></div>`;
+}
+
+// ---- 북마크, 홈 화면에 추가 ----
+// 홈 화면에서 연 앱이면 필요 없다. 앱 속 브라우저에서는 먼저 사파리나 크롬으로 열어야 한다
+export const standalone = () => !!navigator.standalone || !!globalThis.matchMedia?.('(display-mode: standalone)').matches;
+export const device = (ua = navigator.userAgent) => /iP(hone|ad|od)/.test(ua) || (navigator.maxTouchPoints > 1 && /Mac/.test(ua)) ? 'ios' : /Android/i.test(ua) ? 'android' : 'pc';
+export const homeWord = () => device() === 'pc' ? '북마크에 추가' : '홈 화면에 추가';
+export function homeSheet(tried) { // tried: 안드로이드의 설치 창을 띄울 수 없었을 때
+  const d = device(), mac = /Mac/.test(navigator.userAgent), chrome = /CriOS/.test(navigator.userAgent), step = l => `<ol class="how">${l.map(x => `<li>${x}</li>`).join('')}</ol>`;
+  const name = BRAND ? esc(BRAND.name) : APP.name;
+  if (d === 'pc') return sheet('북마크에 추가', `<p>키보드에서 <kbd>${mac ? '⌘' : 'Ctrl'}</kbd> <kbd>D</kbd> 를 함께 누른 뒤 완료를 누르세요.</p><p class="hint">지금 열린 ${name} 주소가 북마크에 담겨요. 브라우저가 막아 두어서 단추로 바로 넣을 수는 없어요.</p>`);
+  if (d === 'android') return sheet('홈 화면에 추가', `${step(['브라우저의 메뉴(⋮ 또는 ≡)를 누르세요.', '<b>홈 화면에 추가</b>나 <b>앱 설치</b>를 고르세요.', '추가를 누르면 홈 화면에 아이콘이 생겨요.'])}${tried ? '<p class="hint">이미 추가했거나 이 브라우저가 설치 창을 열지 않으면 이렇게 하면 돼요.</p>' : ''}`);
+  return sheet('홈 화면에 추가', `${step([`<b class="sh">공유 ${icon('share')}</b> 단추를 누르세요. ${chrome ? '화면 위 주소창 옆에 있어요.' : '화면 아래나 ⋯ 안에 있어요.'}`, '<b>홈 화면에 추가</b>를 고르세요. 안 보이면 <b>더 보기</b>를 누르세요.', '<b>웹 앱으로 열기</b>가 보이면 끄고 <b>추가</b>를 누르세요.'])}<p class="hint">웹 앱으로 열면 구글 로그인 창이 돌아오지 않을 수 있어요. 꺼 두면 지금처럼 브라우저에서 열려요.</p>`);
 }
 
 // ---- 창 ----
 export const sheet = (h, body, cls = '') => `<form method="dialog" class="sheetf ${cls}"><header><h2 tabindex="-1">${h}</h2><button class="tb" value="close" aria-label="닫기">${icon('x')}</button></header>${body}</form>`;
 const swatches = (act, cur, none) => `<div class="pick" role="group" aria-label="형광펜">${[...(none ? [{ k: 0, name: '색 없음' }] : []), ...COLORS].map(c => `<button type="button" class="${c.k ? 'k' + c.k : 'nok'}" data-act="${act}" data-k="${c.k}" aria-pressed="${cur === c.k}"><i></i><span>${c.k ? esc(M.catName(c.k)) : '없음'}</span></button>`).join('')}</div>`;
 export const menuSheet = (h, list) => sheet(esc(h), `<div class="menu">${list.map(([act, n, cls]) => /^https?:/.test(act) ? `<a href="${esc(act)}" target="_blank" rel="noopener noreferrer">${n}</a>` : `<button type="button" data-act="${act}" class="${cls || ''}">${n}</button>`).join('')}</div>`);
-export const askSheet = (h, fields, ok, extra = '') => sheet(h, `<div class="ask">${fields.map(f => `<label>${f.label}${f.area ? `<textarea id="${f.id}" rows="${f.area}" maxlength="${f.max || 7000}">${esc(f.value)}</textarea>` : `<input id="${f.id}" type="${f.type || 'text'}" value="${esc(f.value)}" maxlength="${f.max || 500}" placeholder="${esc(f.ph)}" autocomplete="off">`}</label>`).join('')}${extra}<p class="err" role="alert"></p><button type="button" class="go" data-act="ok">${ok}</button></div>`);
+export const askSheet = (h, fields, ok, extra = '') => sheet(h, `<div class="ask">${fields.map(f => `<label>${f.label}${f.area ? `<textarea id="${f.id}" rows="${f.area}" maxlength="${f.max || 7000}">${esc(f.value)}</textarea>` : `<input id="${f.id}" type="${f.type || 'text'}" value="${esc(f.value)}" maxlength="${f.max || 500}" placeholder="${esc(f.ph)}" autocomplete="off">`}</label>`).join('')}${extra}<div class="foot"><p class="err" role="alert"></p><button type="button" class="go" data-act="ok">${ok}</button></div></div>`);
 const md = d => `${+d.slice(5, 7)}월 ${+d.slice(8)}일`;
 // 일정과 할 일을 적고 고치는 창은 하나. 새로 적을 때만 맨 위에서 둘 가운데 고르고, 고른 것에 필요한 칸만 보인다
 // 일정 b: { key, all, from, to, s, e, k, t, ... }  할 일 b: { kind: 'todo', x(고칠 것), day(날짜, 없으면 ''), k, t, st }
@@ -218,7 +236,7 @@ export function entrySheet(b) {
   const f = (id, type, value, label, x = '') => `<input id="${id}" type="${type}" value="${esc(value)}" aria-label="${label}" ${x}>`, todo = b.kind === 'todo', old = b.key || b.x;
   const kinds = old ? '' : `<div class="kind" role="group" aria-label="무엇을 적을까요">${[['event', '일정'], ['todo', '할 일']].map(([v, n]) => `<button type="button" data-act="kind" data-v="${v}" aria-pressed="${todo === (v === 'todo')}">${n}</button>`).join('')}</div>`;
   const name = `<label>이름<input id="b-t" type="text" value="${b.auto ? '' : esc(b.t)}" maxlength="500" placeholder="${todo ? '무엇을 할까요' : '비워 두면 분류 이름으로 적어요'}" autocomplete="off"></label>`;
-  const end = `<p class="err" role="alert"></p><button type="button" class="go" data-act="ok">저장</button>${old ? '<button type="button" class="danger lnk" data-act="b-del">지우기</button>' : ''}</div>`;
+  const end = `<div class="foot"><p class="err" role="alert"></p><button type="button" class="go" data-act="ok">저장</button>${old ? '<button type="button" class="danger lnk" data-act="b-del">지우기</button>' : ''}</div></div>`;
   if (todo) return sheet(old ? '할 일 고치기' : '새로 적기', `${kinds}<div class="ask ev ${b.day ? '' : 'nodate'}">${name}
     ${old ? `<div class="sts" role="group" aria-label="표시">${[['', '아직'], ['done', '했어요'], ['half', '조금 했어요'], ...(b.day ? [['moved', '내일로']] : [])].map(([s, n]) => `<button type="button" data-act="set-st" data-st="${s}" aria-pressed="${b.st === s}"><span class="box">${mark(s)}</span>${n}</button>`).join('')}</div>` : ''}
     ${M.tasksOn() ? `<label class="sw"><input id="k-on" type="checkbox" ${b.day ? 'checked' : ''}><i></i>날짜 정하기</label>` : ''}<div class="wh"><span>날짜</span>${f('k-d', 'date', b.day || b.hint, '할 날')}</div>${swatches('bcolor', b.k, true)}${end}`);
@@ -228,6 +246,13 @@ export function entrySheet(b) {
     ${b.k === MEAL ? '' : swatches('bcolor', b.k, true)}<label>자세히<textarea id="b-d" rows="2" maxlength="7000">${esc(b.desc)}</textarea></label>${b.repeat ? '<p class="hint">되풀이되는 일정이에요. 고치면 이번 것만 바뀌어요.</p>' : ''}
     ${end}`);
 }
+// 브랜드의 공개 일정. 보기만 하고, 원하면 내 일정으로 담는다
+export function orgSheet(e) {
+  const all = typeof e.s === 'string', d = v => md(new Date(v).toLocaleDateString('sv')), t = v => new Date(v).toTimeString().slice(0, 5), z = all ? addDays(e.e, -1) : 0;
+  const when = all ? e.s >= z ? `${md(e.s)} 하루 종일` : `${md(e.s)}부터 ${md(z)}까지` : `${d(e.s)} ${t(e.s)}부터 ${d(e.s) === d(e.e) ? '' : d(e.e) + ' '}${t(e.e)}까지`;
+  return sheet(esc(e.t || '(제목 없음)'), `<p>${when}</p>${e.desc ? `<p class="pre">${esc(e.desc)}</p>` : ''}<p class="hint">${esc(BRAND.name)}의 ${esc(O.org.name)}이에요. 내 캘린더에는 적혀 있지 않아요.</p><button type="button" class="go" data-act="org-take">내 일정으로 담기</button><p class="fine">담으면 내 캘린더에 똑같이 적혀요. 나중에 대학 일정이 바뀌어도 담은 것은 그대로예요.</p>`);
+}
+const orgPart = () => !O.org ? '' : `<section><h3>${esc(BRAND.name)} ${esc(O.org.name)}</h3><div class="seg2" role="group" aria-label="${esc(O.org.name)}">${[['1', '보이기'], ['', '숨기기']].map(([v, n]) => `<button type="button" data-act="org-show" data-v="${v}" aria-pressed="${O.shown() === !!v}">${n}</button>`).join('')}</div><p class="hint">${G.linked() && !S.meta.readOn ? '"다른 캘린더의 일정 보기" 권한이 없어서 보이지 않아요. 연결을 끊고 다시 연결하며 네 칸을 모두 체크해 주세요.' : O.state().bad ? '지금은 이 캘린더를 읽을 수 없어요.' : '보기만 하고 내 캘린더에는 적지 않아요.'}</p><div class="menu"><a href="${esc(O.subscribe())}" target="_blank" rel="noopener noreferrer">내 구글 캘린더에도 구독하기</a></div><p class="hint">구독은 컴퓨터 브라우저에서 하면 가장 쉬워요. 한 번 하면 폰의 구글 캘린더에도 나와요.</p></section>`;
 // 구글을 연결해야 열리는 첫 장. 로그인용 ID가 들어 있을 때만 쓴다
 export const gated = () => G.ready() && !G.linked() && !CONFIG.sample;
 export const PERM = { own: '이슈타 플래너 캘린더 만들기', list: '캘린더 목록 보기', read: '다른 캘린더의 일정 보기', tasks: '구글 할 일' };
@@ -245,12 +270,13 @@ export function gateView(g) {
   <section class="gp"><div class="gin0"><h1>${APP.name} ${APP.edition}</h1><p class="gsub">(${APP.sub}) <span class="beta">${APP.stage}</span></p>
     <p class="lead">내 구글 캘린더에 입히는 플래너 스킨.<br>기록은 내 구글 계정에, 이슈타에는 저장되지 않아요.</p>
     ${app ? `<div class="gin"><p><b>${app.name} 안에서는 구글이 로그인을 막아요.</b> 사파리나 크롬에서 열어 주세요.</p>${out ? `<a class="go" id="g-go" href="${esc(out[0])}">${out[1]}</a>` : ''}<p class="ghow">${out ? '열리지 않으면 ' : ''}화면 모서리의 메뉴(⋯)에서 외부 브라우저로 열기를 고르거나, 주소를 복사해 붙여 넣어 주세요.</p><button type="button" class="${out ? 'lnk' : 'go'}" data-act="gate-copy">주소 복사하기</button></div>`
-    : `<button type="button" class="go" id="g-go" data-act="connect">${g.again ? '빠진 권한 허용하기' : '구글 캘린더 연결하기'}</button><p class="ghow">구글 창이 열리면 네 칸을 모두 체크해 주세요.</p>`}
+    : `<button type="button" class="go" id="g-go" data-act="connect">${g.again ? '빠진 권한 허용하기' : '구글 캘린더 연결하기'}</button><p class="ghow">구글 창이 열리면 네 칸을 모두 체크해 주세요.${navigator.standalone ? ' 창이 돌아오지 않으면 사파리나 크롬에서 이 주소를 열어 주세요.' : ''}</p>${navigator.standalone ? '<button type="button" class="lnk" data-act="gate-copy">주소 복사하기</button>' : ''}`}
+    ${app || standalone() ? '' : `<button type="button" class="lnk hmg" data-act="home">${icon('mark')}${homeWord()}</button>`}
     <p class="gnote" role="alert">${g.note ? esc(g.note) : ''}</p>
     ${n || copy ? `<div class="gleft"><p>${n ? `이 브라우저에 적어 둔 기록이 ${n}건 있어요. 연결하면 구글로 옮겨져요.` : '이 브라우저에 지난 기록의 사본이 있어요. 연결하면 이어서 써요.'}</p><button type="button" class="lnk" data-act="export">파일로 받기</button><button type="button" class="lnk" data-act="wipe">지우기</button></div>` : ''}
     <p class="fine">인터넷 없이도 열리도록 이 브라우저에 사본이 남고, 설정에서 지울 수 있어요. 구글이 만든 앱이 아니에요. <a href="${BASE}about.html">소개</a> <a href="${BASE}privacy.html">개인정보 안내</a></p></div></section>
   <i class="rings"></i>
-  <section class="gpic"><figure><i class="gtape"></i><img src="${BASE}img/spread.webp" width="1200" height="936" alt="두 쪽으로 펼친 플래너. 왼쪽에 할 일과 일정, 오른쪽에 형광펜으로 칠한 시간표가 있다"></figure></section>${logo()}</div></main>`;
+  <section class="gpic"><figure><i class="gtape"></i><img src="${BASE}img/spread.webp" width="1200" height="936" alt="두 쪽으로 펼친 플래너. 왼쪽에 일정과 할 일, 오른쪽에 형광펜으로 칠한 시간표가 있다"></figure></section>${logo()}</div></main>`;
 }
 export const missSheet = r => sheet('빠진 권한이 있어요', `<p>${permNames(r.miss)} 칸이 체크되지 않았어요.</p><ul class="mis">${r.miss.includes('tasks') ? '<li>할 일은 구글 할 일 대신 플래너 캘린더에 글로 남아요.</li>' : ''}${r.miss.includes('read') ? '<li>다른 캘린더의 일정과 공휴일은 보이지 않아요.</li>' : ''}</ul><button type="button" class="go" data-act="perm-again">권한 마저 허용하기</button><div class="menu"><button type="button" data-act="perm-ok">이대로 쓰기</button></div>`);
 // 로그인용 ID가 없을 때 처음 한 번: 무엇이고, 기록이 어디에 남는지
@@ -261,9 +287,9 @@ export function listSheet(what, l, title, open) {
   const todo = what === 'undated' || what === 'tasks', done = x => todo ? M.todoOf(x).st === 'done' : !!x.done;
   const one = x => { const r = ref(x, x.on), t = esc(todo ? M.todoOf(x).t : x.t); if (what === 'month') return `<li><button type="button" data-act="memo-menu" data-ref="${r}">${t}</button></li>`; return `<li class="ck ${done(x) ? 'done' : ''}"><button type="button" class="sq" data-act="tick" data-ref="${r}" role="checkbox" aria-checked="${done(x)}" aria-label="${t}">${done(x) ? TICK : ''}</button><button type="button" class="t" data-act="${todo ? 'todo-menu' : 'item-menu'}" data-ref="${r}">${t}</button>${x.on ? `<small>${+x.on.slice(5, 7)}.${+x.on.slice(8)} ${WEEK[dow(x.on)]}</small>` : ''}</li>`; };
   const a = l.filter(x => !done(x)), z = l.filter(done), noun = what === 'goal' ? '이룬 목표' : '끝낸 일';
-  return sheet(title || { goal: '이번 달 목표', undated: '날짜 없는 할 일', month: '이달의 메모' }[what], `${a.length ? `<ul class="ml2">${a.map(one).join('')}</ul>` : `<p class="hint">${z.length ? '남은 것이 없어요.' : '아직 적은 것이 없어요.'}</p>`}${z.length ? `<details class="fold" ${open ? 'open' : ''}><summary>${noun} ${z.length}개</summary><ul class="ml2">${z.map(one).join('')}</ul></details>` : ''}<button type="button" class="go" data-act="list-add" data-what="${what}">더하기</button>`);
+  return sheet(title || { goal: '이번 달 목표', undated: '날짜 없는 할 일', month: '이달의 메모' }[what], `${a.length ? `<ul class="ml2">${a.map(one).join('')}</ul>` : `<p class="hint">${z.length ? '남은 것이 없어요.' : '아직 적은 것이 없어요.'}</p>`}${z.length ? `<details class="fold" ${open ? 'open' : ''}><summary>${noun} ${z.length}개</summary><ul class="ml2">${z.map(one).join('')}</ul></details>` : ''}<div class="foot"><button type="button" class="go" data-act="list-add" data-what="${what}">더하기</button></div>`);
 }
-export const memoSheet = d => sheet('쪽지', `<ul class="ml2">${M.of(d, 'memo').map(x => `<li><button type="button" data-act="memo-menu" data-ref="${ref(x, d)}">${esc(x.t)}</button></li>`).join('')}</ul><button type="button" class="go" data-act="memo-new" data-day="${d}">쪽지 더하기</button>`);
+export const memoSheet = d => sheet('쪽지', `<ul class="ml2">${M.of(d, 'memo').map(x => `<li><button type="button" data-act="memo-menu" data-ref="${ref(x, d)}">${esc(x.t)}</button></li>`).join('')}</ul><div class="foot"><button type="button" class="go" data-act="memo-new" data-day="${d}">쪽지 더하기</button></div>`);
 export const penSheet = d => sheet(`${+d.slice(5, 7)}월 ${+d.slice(8)}일의 펜 색`, `<div class="pick pens">${PENS.map(([n, c]) => `<button type="button" data-act="set-pen" data-name="${n}" aria-pressed="${M.penName(d) === n}" style="--c:${c}"><i></i><span>${n}</span></button>`).join('')}</div><p class="hint">날짜, 쓴 시간, 할 일 표시가 이 색으로 적혀요.</p>`);
 export const STAMPS = ['DAY OFF', 'NO ISSUE', '휴가', '마감', '생일', '여행', '병원'];
 export const COVERS = [['이슈타', '#A8502F'], ['초록', '#2F6B57'], ['남색', '#2F3D5C'], ['와인', '#6E2F3C'], ['먹색', '#34332F'], ['가죽', '#8A6542']];
@@ -282,7 +308,8 @@ export function settingsSheet(st, note) {
   return sheet('설정', `<section><h3>내 구글 캘린더에 입히는 스킨</h3><p class="hint">기록은 내 구글 계정에 저장되고, 이슈타에는 저장되지 않아요. 이 브라우저에는 사본이 남아요.</p>${note ? `<p class="hint">${note}</p>` : ''}${why ? `<p class="hint">${why}</p>` : ''}
     ${on ? `<p>${esc(S.meta.account)}</p><p class="hint">시간표와 기록은 ${APP.name} 캘린더에, 할 일은 ${S.meta.tasksOn ? '구글 할 일에' : '기록의 "- " 줄에'} 저장돼요.${s.at ? ` 마지막으로 맞춘 때는 ${new Date(s.at).toTimeString().slice(0, 5)}이에요.` : ''}</p><div class="menu"><button type="button" data-act="${s.msg === 'nocal' ? 'remake' : 'connect'}">${s.msg === 'nocal' ? `${APP.name} 캘린더 다시 만들기` : s.state === 'wait' ? '다시 연결하기' : '지금 맞추기'}</button><button type="button" data-act="disconnect">연결 끊기</button><button type="button" data-act="leave">공용 컴퓨터 쓰기 끝내기</button></div>`
     : G.ready() ? `<p>본인 구글 캘린더에 <b>${APP.name}</b> 캘린더를 만들어 기록을 담아요. 다른 캘린더의 일정은 보여 주기만 하고 바꾸지 않아요.</p><button type="button" class="go" data-act="connect">구글로 연결하기</button>` : '<button type="button" class="go" disabled>구글 연결은 아직 켜지지 않았어요</button><p class="hint">지금은 이 브라우저에만 저장되니, 중요한 기록은 아직 적지 마세요.</p>'}
-    <div class="menu"><button type="button" data-act="guide">캘린더에 바로 적는 법</button></div></section>
+    <div class="menu"><button type="button" data-act="guide">캘린더에 바로 적는 법</button>${standalone() ? '' : `<button type="button" data-act="home">${homeWord()}</button>`}</div></section>
+  ${orgPart()}
   <section><h3>형광펜 분류</h3><div class="cats">${COLORS.map(c => `<label class="k${c.k}"><i></i><input data-cat="${c.k}" value="${esc(M.catName(c.k))}" maxlength="8" aria-label="${c.name} 형광펜 분류"></label>`).join('')}</div><p class="hint">회색과 식사는 쓴 시간에 더하지 않아요.</p></section>
   <section><h3>습관</h3><ul class="hs">${habits.map(h => `<li><span>${esc(h)}</span><button type="button" class="tb" data-act="habit-del" data-name="${esc(h)}" aria-label="${esc(h)} 빼기">${icon('x')}</button></li>`).join('')}</ul><div class="menu"><button type="button" data-act="habit-new">습관 더하기</button></div></section>
   <section><h3>보기</h3><div class="seg2" role="group" aria-label="글씨체"><button type="button" data-act="font" data-v="" aria-pressed="${!st.plain}">손글씨</button><button type="button" data-act="font" data-v="1" aria-pressed="${!!st.plain}">단정한 글씨</button></div></section>

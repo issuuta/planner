@@ -1,6 +1,6 @@
 // 지금 열린 주소의 브랜드. 화면과 기록은 모두 같고 오른쪽 위 로고만 다르다
 import { BRANDS } from '../brands.js';
-const slug = document.documentElement.dataset.brand || '';
+const slug = globalThis.document?.documentElement.dataset.brand || '';
 export const BASE = slug ? '../' : ''; // 브랜드 주소는 한 칸 안쪽에 있다
 export const BRAND = Object.hasOwn(BRANDS, slug) ? BRANDS[slug] : null;
 // 넓은 로고와 네모난 로고가 비슷한 크기로 보이도록 넓이를 맞춘다
