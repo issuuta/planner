@@ -15,6 +15,8 @@ let ctx = null; // 열려 있는 창이 다루는 것
 // ---- 화면 크기: 종이 한 장이 화면에 꼭 맞게 글자까지 함께 키우고 줄인다 ----
 const clamp = (lo, x, hi) => Math.min(hi, Math.max(lo, x));
 function layout() {
+  if (V.gated()) { root.style.fontSize = '100px'; root.style.setProperty('--cover', V.COVERS[0][1]); root.dataset.plain = ''; root.className = innerWidth <= 860 ? 'gated narrow' : 'gated'; return; }
+  root.classList.remove('gated', 'narrow');
   const w = innerWidth, h = innerHeight, phone = w < 700 || h < 520, wide = w >= 1000 && w > h * 1.15;
   st.mode = phone ? 'phone' : wide ? 'spread' : 'one';
   const tall = st.mode === 'one' && st.view !== 'day' && w < h * 1.1;
@@ -35,13 +37,14 @@ function go(view, date) {
 }
 
 // ---- 그리기 ----
-let rendering = false, stale = false;
+const gate = { note: '', again: false }; // 첫 장에 보여 줄 말
+let rendering = false, stale = false, closed = false;
 const editing = () => { const e = document.activeElement; return e && app.contains(e) && /^(INPUT|TEXTAREA)$/.test(e.tagName) ? e : null; };
 function render() {
   const a = document.activeElement, keep = a && app.contains(a) && a.id ? { id: a.id, s: a.selectionStart, e: a.selectionEnd } : null, y = scrollY;
   const pens = app.querySelector('.tray')?.scrollLeft || 0;
   rendering = true; stale = false;
-  layout(); app.innerHTML = V.shell(st);
+  layout(); closed = V.gated(); app.innerHTML = closed ? V.gateView(gate) : V.shell(st);
   if (pens) { const t = app.querySelector('.tray'); if (t) t.scrollLeft = pens; }
   if (keep) { const e = document.getElementById(keep.id); if (e) { e.focus({ preventScroll: true }); try { e.setSelectionRange(keep.s, keep.e); } catch (_) {} } }
   if (Math.abs(scrollY - y) > 1) scrollTo(0, y);
@@ -60,7 +63,7 @@ S.onChange(why => {
   render();
 });
 let seenBoth = 0;
-G.watch(s => { bar(); if (s.state === 'ok' && s.both && s.at !== seenBoth) { seenBoth = s.at; toast('두 곳에서 함께 고친 글이 있어 둘 다 남겼어요'); } if (dlg.open && ctx?.kind === 'settings' && s.state !== 'busy') settings(); });
+G.watch(s => { if (closed !== V.gated()) { if (closed) { gate.note = ''; gate.again = false; scrollTo(0, 0); } render(); } bar(); if (s.state === 'ok' && s.both && s.at !== seenBoth) { seenBoth = s.at; toast('두 곳에서 함께 고친 글이 있어 둘 다 남겼어요'); } if (dlg.open && ctx?.kind === 'settings' && s.state !== 'busy') settings(); });
 
 let tt = 0;
 function toast(t, undo) {
@@ -72,7 +75,8 @@ const LOCKED = '다른 캘린더의 일정이라 구글 캘린더에서 고쳐 �
 // ---- 창 ----
 function open(html, c) { ctx = c || null; dlg.classList.remove('x'); dlg.innerHTML = html; if (!dlg.open) dlg.showModal(); if (document.activeElement?.matches('header .tb')) dlg.querySelector('h2')?.focus(); }
 const close = () => { if (dlg.open) dlg.close(); };
-dlg.addEventListener('close', () => { ctx = null; dlg.innerHTML = ''; if (stale) render(); });
+dlg.addEventListener('close', () => { if (ctx?.r) G.refuse(); ctx = null; // 고르지 않고 닫으면 연결하지 않는다
+  dlg.innerHTML = ''; if (stale) render(); });
 dlg.addEventListener('click', e => { if (e.target === dlg) close(); });
 const settings = note => open(V.settingsSheet(st, note), { kind: 'settings' });
 const val = id => dlg.querySelector('#' + id)?.value.trim() || '';
@@ -102,16 +106,25 @@ function blockForm(b) {
 }
 const problems = {
   noid: '구글 로그인용 ID가 아직 들어 있지 않아요.', popup_failed_to_open: '구글 창이 열리지 않았어요. 팝업 차단을 풀고 다시 눌러 주세요.', popup_closed: '구글 창이 닫혀서 연결하지 않았어요.',
-  access_denied: '구글에서 허용하지 않아 연결하지 않았어요.', scope: APP.name + ' 캘린더를 만들고 캘린더 목록을 보는 권한이 있어야 저장할 수 있어요. 다시 연결할 때 두 칸을 체크해 주세요.', offline: '인터넷 연결을 확인하고 다시 눌러 주세요.',
+  access_denied: '구글에서 허용하지 않아 연결하지 않았어요.', offline: '인터넷 연결을 확인하고 다시 눌러 주세요.',
 };
-async function connect() {
-  if (/KAKAOTALK|Instagram|FBAN|FBAV|Line\/|NAVER\(inapp/i.test(navigator.userAgent)) return settings('카카오톡이나 인스타그램 안에서는 구글이 로그인을 막아요. 사파리나 크롬에서 이 주소를 열어 주세요.');
+const tell = t => { if (V.gated()) { close(); gate.note = t; render(); } else if (dlg.open) settings(t); else toast(t); };
+const joined = (n, first) => toast(n && first ? `연결했어요. 적어 둔 기록 ${n}건을 구글로 옮기고 있어요` : '구글 캘린더와 연결했어요');
+async function connect(o = {}) {
+  const x = V.inApp(); if (x) return tell(`${x.name} 안에서는 구글이 로그인을 막아요. 사파리나 크롬에서 이 주소를 열어 주세요.`);
+  const n = S.waiting(), first = !G.linked();
   try {
-    const r = await G.connect();
-    if (r.other !== undefined) return open(V.menuSheet('다른 구글 계정이에요', [['acc-merge', `지금 기록을 ${V.esc(r.other)}에도 저장`], ['acc-fresh', '이 기기를 비우고 새 계정 기록만 보기'], ['acc-no', '연결하지 않기']]), { email: r.other });
-    toast('구글 캘린더와 연결했어요'); if (dlg.open) settings();
-  } catch (e) { const t = problems[e.message] || '구글과 연결하지 못했어요. 잠시 뒤 다시 눌러 주세요.'; if (dlg.open) settings(t); else toast(t); }
+    const r = await G.connect({ again: gate.again, ...o }); gate.again = false;
+    if (r.ask === 'miss') return open(V.missSheet(r), { r });
+    if (r.ask === 'other') return whose(r);
+    joined(n, first); if (dlg.open) V.gated() || first ? close() : settings();
+  } catch (e) {
+    if (e.message === 'scope') { gate.again = true; return tell(`${V.permNames(e.miss.filter(k => k === 'own' || k === 'list'))} 권한이 빠져서 ${first ? '플래너를 열 수 없어요' : '저장할 수 없어요'}. 다시 눌러 그 칸을 체크해 주세요.`); }
+    if (gate.again) gate.again = first; tell(problems[e.message] || '구글과 연결하지 못했어요. 잠시 뒤 다시 눌러 주세요.');
+  }
 }
+function whose(r) { const n = S.waiting(); open(V.menuSheet('다른 구글 계정이에요', [['acc-merge', `지금 기록을 ${V.esc(r.email)}에도 저장`], ['acc-fresh', `이 기기를 비우고 새 계정 기록만 보기${n ? ` (아직 못 보낸 ${n}건은 사라져요)` : ''}`], ['acc-no', '연결하지 않기']]), { r }); }
+function enter(fresh) { const { r } = ctx, n = S.waiting(), first = !G.linked(); ctx = null; close(); G.accept(r.email, fresh); joined(fresh ? 0 : n, first); }
 
 // ---- 누르기 ----
 const step = n => st.view === 'month' ? addMonths(st.date, n) : addDays(st.date, n * (st.view === 'week' ? 7 : st.mode === 'spread' ? 2 : 1));
@@ -143,8 +156,10 @@ const acts = {
   sync() { if (!G.linked()) settings(); else if (G.status.state === 'wait') connect(); else if (G.status.state === 'error') settings(); else G.sync(true); },
   connect() { if (G.linked() && G.status.state !== 'wait') G.sync(true); else connect(); },
   remake() { close(); G.remakeCalendar(); },
-  disconnect() { G.disconnect(); settings('연결을 끊었어요. 구글 캘린더와 이 기기에 있는 기록은 그대로예요.'); },
-  'acc-merge': () => { const e = ctx.email; close(); G.accept(e); }, 'acc-fresh': () => { const e = ctx.email; close(); G.accept(e, true); }, 'acc-no': () => { G.refuse(); close(); },
+  async disconnect() { if (S.waiting()) { settings('못 보낸 기록을 구글에 보내는 중이에요.'); await S.flush(); await G.sendAll(); } close(); gate.note = '연결을 끊었어요. 구글에 저장된 기록은 그대로예요.'; G.disconnect(); },
+  'acc-merge': () => enter(), 'acc-fresh': () => enter(true), 'acc-no': close,
+  'perm-again'() { ctx = null; close(); connect({ again: true }); }, 'perm-ok'() { const { r } = ctx; if (r.other) whose(r); else enter(); },
+  async 'gate-copy'() { const u = location.origin + location.pathname; try { await navigator.clipboard.writeText(u); toast('주소를 복사했어요. 사파리나 크롬에 붙여 넣어 주세요'); } catch (_) { ask('주소를 길게 눌러 복사해 주세요', [{ id: 'u', label: '주소', value: u }], '닫기', close); setTimeout(() => dlg.querySelector('#u')?.select(), 40); } },
   tick(b) { const x = find(b.dataset.ref); if (!x) return; if (!(x.type === 'todo' ? M.setTodo(x, { st: x.done ? '' : 'done' }) : M.setItem(x, { done: !x.done }))) return toast(LOCKED); if (ctx?.kind === 'list') showList(ctx.what); },
   status(b) { // 빈 칸은 바로 ○, 이미 표시가 있으면 무엇으로 바꿀지 고른다
     const x = find(b.dataset.ref); if (!x) return; if (x.ro) return toast(LOCKED); if (st.tool !== null && st.view === 'day' && brush(x)) return;
@@ -247,7 +262,7 @@ dlg.addEventListener('keydown', async e => {
   if (e.target.id === 'q') { const q = e.target.value; await G.searchGoogle(q).catch(() => {}); if (ctx?.kind === 'search') dlg.querySelector('#hits').innerHTML = V.hits(q); } else ctx?.ok?.();
 });
 document.addEventListener('keydown', e => {
-  if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName) || dlg.open) return;
+  if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName) || dlg.open || closed) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? S.redo() : S.undo(); }
   else if (e.key === 'Escape' && st.tool !== null) { st.tool = null; render(); }
   else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.altKey && !e.ctrlKey && !e.metaKey && e.target === document.body) go(st.view, step(e.key === 'ArrowLeft' ? -1 : 1));
@@ -338,6 +353,6 @@ setInterval(() => { if (document.hidden) return; if (today() !== last) { if (st.
 if (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent))) document.querySelector('meta[name=viewport]')?.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover'); // 아이폰은 글자를 누를 때 화면이 커지는 것만 막히고, 손으로 키우기는 된다
 await S.open(); route();
 if (CONFIG.sample && !S.meta.seeded && !S.recs.size) { const { fill } = await import('./sample.js'); typing = true; fill(); typing = false; S.forgetUndo(); S.meta.seeded = S.meta.sample = 1; S.saveMeta(); }
-render(); if (!pref('hello')) { pref('hello', 1); open(V.helloSheet()); }
+render(); if (!closed && !G.linked() && !pref('hello')) { pref('hello', 1); open(V.helloSheet()); }
 G.boot(); G.warm(); G.lookAt(st.date);
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !CONFIG.sample) navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -269,3 +269,25 @@ dialog::backdrop { background: rgba(58, 50, 44, .42); }
 @media print { .bar, .chips, #toast { display: none; } body { background: #fff; } }
 .lead { font: 400 19px/28px var(--hand); } .sheetf h2:focus { outline: 0; } .beta { display: inline-block; font: 500 11px/18px var(--ui); color: var(--soft); border: 1px solid #CFCDC4; border-radius: 4px; padding: 0 6px; vertical-align: 3px; } .go:disabled { background: #E4E1D8; color: #6B6A66; opacity: 1; } .hi .lead { margin: 4px 0 20px; } dialog, .doc { word-break: keep-all; overflow-wrap: anywhere; } .sheetf h2 small { display: inline-block; } .sheetf h2 small, .doc h1 small { font-size: .72em; color: var(--soft); } .sheetf .fine { font-size: 12.5px; line-height: 19px; color: #6B6A66; margin: 16px 0 0; } .fine a { color: inherit; } .lnk.mid { display: block; width: 100%; text-align: center; margin-top: 6px; }
 .doc { max-width: 640px; padding: 40px 22px 60px; margin: 0 auto; background: var(--paper); min-height: 100vh; font: 400 16px/1.75 var(--ui); } .doc h1 { font: 400 32px/1.4 var(--hand); margin-bottom: 12px; } .doc h2 { font: 700 17px/1.5 var(--ui); margin: 28px 0 8px; } .doc p { margin-bottom: 12px; } .doc ul { list-style: disc; padding-left: 20px; } .doc li { margin-bottom: 8px; } .doc a:not(.go) { color: #3B3532; } .doc .go { width: auto; display: inline-block; padding: 11px 26px; }
+
+/* 구글을 연결해야 열리는 첫 장 (px로 적는다) */
+.gate { min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 32px 28px; word-break: keep-all; overflow-wrap: anywhere; }
+.gbook { position: relative; display: flex; margin: auto; width: 100%; max-width: 1080px; min-height: 600px; }
+.gbook .cover { position: absolute; inset: 5px -6px -6px; background: var(--cover); border-radius: 5px; box-shadow: 0 10px 26px rgba(70, 58, 40, .24); }
+.gp, .gpic { position: relative; flex: 1 1 0; min-width: 0; background: var(--paper); }
+.gp { flex-grow: 1; padding: 52px 46px 36px; display: flex; align-items: center; } .gin0 { flex: 1; min-width: 0; }
+.gpic { flex-grow: 1.18; padding: 44px 40px 44px 44px; display: flex; align-items: center; }
+.gate .rings { width: 14px; height: auto; } .gate .rings::before { left: -10px; width: 34px; top: 28px; bottom: 28px; height: auto; background-size: 34px 42px; }
+.gp h1 { font: 400 38px/1.25 var(--hand); } .gsub { font: 400 18px/28px var(--hand); color: var(--soft); margin-bottom: 20px; }
+.gp .lead { font-size: 21px; line-height: 32px; margin-bottom: 24px; } .gp .go { min-height: 52px; padding: 14px; font-size: 16px; }
+.ghow { font-size: 14px; line-height: 21px; color: var(--soft); margin-top: 10px; } .gin > p:first-child { margin-bottom: 14px; } .gin .lnk { margin-top: 2px; } .gin button.go { margin-top: 14px; }
+.gnote { font-size: 14px; line-height: 21px; color: #A03A3A; } .gnote:not(:empty) { margin-top: 12px; }
+.gleft { margin-top: 18px; padding-top: 14px; border-top: 1px dotted #C9C8C0; font-size: 14px; line-height: 21px; } .gleft .lnk { margin-right: 14px; }
+.gp .fine { margin-top: 22px; } .gp .fine a { margin-right: 8px; white-space: nowrap; }
+.gpic figure { position: relative; width: 100%; padding: 9px 9px 9px; background: #fff; box-shadow: 0 1px 2px rgba(70, 58, 40, .18), 0 6px 16px rgba(70, 58, 40, .12); transform: rotate(1.1deg); } .gpic img { display: block; width: 100%; height: auto; }
+.gtape { position: absolute; z-index: 1; left: 50%; top: -13px; width: 104px; height: 26px; margin-left: -52px; background: rgba(238, 220, 134, .78); transform: rotate(-2deg); }
+.mis { list-style: disc; padding-left: 20px; margin: 8px 0 18px; font-size: 14px; } .mis li { margin-bottom: 4px; }
+.narrow .gate { padding: calc(18px + env(safe-area-inset-top)) 12px calc(24px + env(safe-area-inset-bottom)) 22px; align-items: flex-start; }
+.narrow .gbook { display: block; margin: 0 auto; max-width: 520px; min-height: 0; } .narrow .gate .rings { position: absolute; z-index: 3; left: 0; top: 0; bottom: 0; width: 0; background: none; } .narrow .gate .rings::before { left: -13px; }
+.narrow .gp { display: block; padding: 24px 20px 8px 28px; } .narrow .gpic { display: block; padding: 20px 20px 26px 28px; }
+.narrow .gp h1 { font-size: 32px; } .narrow .gsub { margin-bottom: 12px; } .narrow .gp .lead { font-size: 19px; line-height: 28px; margin-bottom: 18px; } .narrow .gp .fine { margin-top: 16px; }

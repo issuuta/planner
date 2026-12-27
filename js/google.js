@@ -31,20 +31,26 @@ const loadGis = () => gis ||= new Promise((ok, no) => {
 });
 export const warm = () => { if (ready()) loadGis().catch(() => {}); }; // 누르는 순간 창이 바로 뜨도록 미리 받는다
 
-export async function connect() { // 구글 창은 사용자가 누른 순간에만 열 수 있다
+let tried = '';
+// 권한이 빠졌으면 무엇이 빠졌는지 돌려준다. 플래너 캘린더와 캘린더 목록은 꼭 있어야 하고(없으면 실패), 할 일과 다른 캘린더 보기는 사용자가 정한다
+export async function connect({ again, partial } = {}) { // 구글 창은 사용자가 누른 순간에만 열 수 있다
   if (!ready()) throw new Error('noid');
   if (!globalThis.google?.accounts?.oauth2) await loadGis();
   const r = await new Promise((ok, no) => {
     google.accounts.oauth2.initTokenClient({
       client_id: CONFIG.googleClientId, scope: Object.values(SCOPE).join(' '),
       callback: x => x.error ? no(new Error(x.error)) : ok(x), error_callback: x => no(new Error(x.type)),
-    }).requestAccessToken(linked() ? { prompt: '', login_hint: S.meta.account } : { prompt: 'select_account' });
+    }).requestAccessToken(again ? { prompt: 'consent', login_hint: S.meta.account || tried } : linked() ? { prompt: '', login_hint: S.meta.account } : { prompt: 'select_account' });
   });
   token = { v: r.access_token, until: Date.now() + r.expires_in * 1000, scope: r.scope };
-  if (!has(SCOPE.own) || !has(SCOPE.list)) { token = null; throw new Error('scope'); }
+  const miss = Object.keys(SCOPE).filter(k => !has(SCOPE[k]));
+  if (miss.includes('own') || miss.includes('list')) { token = null; if (linked()) say('wait'); throw Object.assign(new Error('scope'), { miss }); }
   const email = (await listCalendars()).find(c => c.primary)?.id || '';
-  if (S.meta.last && S.meta.last !== email) return { other: email, was: S.meta.last };
-  accept(email); return { email };
+  tried = email;
+  const other = !!S.meta.last && S.meta.last !== email, got = { email, miss, other };
+  if (!partial && miss.some(k => !linked() || other || (k === 'tasks' ? S.meta.tasksOn : S.meta.readOn))) return { ...got, ask: 'miss' };
+  if (other) return { ...got, ask: 'other' };
+  accept(email); return got;
 }
 export async function accept(email, fresh) { // 다른 계정으로 바꾸면: fresh면 비우고 시작, 아니면 지금 기록을 새 계정에도 넣는다
   if (S.meta.last && S.meta.last !== email) {
@@ -286,10 +292,12 @@ export async function sync(all) {
     else { wait = Math.min(3e5, (wait || 5e3) * 2); say('error', e.code === 403 || e.code === 429 ? 'limit' : 'google'); soon(); if (!e.code) console.error(e); }
   } finally { running = false; }
 }
+const idle = async () => { for (let i = 0; i < 300 && running; i++) await new Promise(r => setTimeout(r, 100)); };
+export async function sendAll() { await idle(); if (alive() && S.waiting()) await sync(true); } // 연결을 끊기 전에 못 보낸 것을 보내 본다
 // 공용 컴퓨터를 떠날 때: 다 보낸 것을 확인한 뒤에만 이 기기에서 지운다. 못 보낸 것이 있으면 그 수(모르면 -1)를 돌려주고 그대로 둔다.
 // 구글 쪽 허용은 거두지 않는다. 거두면 본인의 다른 기기 연결까지 끊긴다.
 export async function leave() {
-  for (let i = 0; i < 300 && running; i++) await new Promise(r => setTimeout(r, 100));
+  await idle();
   await sync(true); if (S.waiting() || status.state !== 'ok') return S.waiting() || -1;
   token = null; try { sessionStorage.removeItem(TK); } catch (_) {}
   clearTimeout(timer); await S.wipe(); say('off'); return 0;

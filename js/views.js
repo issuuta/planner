@@ -3,7 +3,7 @@ import * as M from './model.js';
 import * as G from './google.js';
 import { COLORS, MEAL, PENS } from './syntax.js';
 import { parse, today, addDays, weekStart, WEEK, dow, dday, monthDays, pad, daysBetween } from './dates.js';
-import { APP, VERSION } from '../config.js';
+import { APP, CONFIG, VERSION } from '../config.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DAY = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
@@ -176,8 +176,33 @@ export function blockSheet(b, f, link) {
     { id: 'b-t', label: '이름', value: b.auto ? '' : b.t, ph: '비워 두면 분류 이름으로 적어요' }, { id: 'b-s', label: '시작', type: 'time', value: t(b.rs) }, { id: 'b-e', label: '끝', type: 'time', value: t(b.re) }, { id: 'b-d', label: '자세히', area: 2, value: f.desc }],
   '저장', `${b.k === MEAL ? '' : swatches('bcolor', b.k, true)}${b.repeat ? '<p class="hint">되풀이되는 일정이에요. 고치면 이 날 하루만 바뀌어요.</p>' : ''}${b.key ? '<button type="button" class="danger lnk" data-act="b-del">지우기</button>' : ''}`);
 }
-// 처음 열 때 한 번: 무엇이고, 기록이 어디에 남는지
-export const helloSheet = () => sheet(`${APP.name} ${APP.edition} <small>(${APP.sub})</small> <span class="beta">${APP.stage}</span>`, `<p class="lead">내 구글 캘린더에 입히는 플래너 스킨.<br>기록은 내 구글 계정에, 이슈타에는 저장되지 않아요.</p>${G.ready() && !G.linked() ? '<button type="button" class="go" data-act="connect">구글로 연결하기</button><button type="button" class="lnk mid" data-act="no">연결하지 않고 써 보기</button>' : `<button type="button" class="go" data-act="no">플래너 펼치기</button>${G.linked() ? '' : '<p class="fine">구글 연결은 아직 켜지지 않았어요.<br>지금은 이 브라우저에만 저장되니, 중요한 기록은 아직 적지 마세요.</p>'}`}<p class="fine">인터넷 없이도 열리도록 이 브라우저에 사본이 남고, 설정에서 지울 수 있어요. 구글이 만든 앱이 아니에요. <a href="privacy.html" target="_blank" rel="noopener">개인정보 안내</a></p>`, 'hi');
+// 구글을 연결해야 열리는 첫 장. 로그인용 ID가 들어 있을 때만 쓴다
+export const gated = () => G.ready() && !G.linked() && !CONFIG.sample;
+export const PERM = { own: '이슈타 플래너 캘린더 만들기', list: '캘린더 목록 보기', read: '다른 캘린더의 일정 보기', tasks: '구글 할 일' };
+export const permNames = miss => miss.map(k => `"${PERM[k]}"`).join(', ');
+const IN = [[/KAKAOTALK/i, '카카오톡', 'kakao'], [/Instagram/i, '인스타그램'], [/Barcelona/i, '스레드'], [/FBAN|FBAV|FB_IAB/i, '페이스북'], [/NAVER\(inapp/i, '네이버'], [/ Line\//i, '라인'], [/DaumApps/i, '다음']];
+export function inApp(ua = navigator.userAgent) { // 앱 속 브라우저에서는 구글이 로그인을 막는다
+  const hit = IN.find(([re]) => re.test(ua)), android = /Android/i.test(ua), ios = /iP(hone|ad|od)/.test(ua);
+  if (!hit && !(android && /; wv\)/.test(ua)) && !(ios && !/Safari\//.test(ua) && !navigator.standalone)) return null;
+  return { name: hit?.[1] || '이 앱', kakao: hit?.[2] === 'kakao', android };
+}
+export function gateView(g) {
+  const app = inApp(), here = location.origin + location.pathname, n = S.waiting(), copy = !n && S.live().length > 0;
+  const out = app && (app.kakao ? ['kakaotalk://web/openExternal?url=' + encodeURIComponent(here), '사파리나 크롬으로 열기'] : app.android ? [`intent://${here.replace(/^https?:\/\//, '')}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(here)};end`, '크롬으로 열기'] : null);
+  return `<main class="gate"><div class="gbook"><i class="cover"></i>
+  <section class="gp"><div class="gin0"><h1>${APP.name} ${APP.edition}</h1><p class="gsub">(${APP.sub}) <span class="beta">${APP.stage}</span></p>
+    <p class="lead">내 구글 캘린더에 입히는 플래너 스킨.<br>기록은 내 구글 계정에, 이슈타에는 저장되지 않아요.</p>
+    ${app ? `<div class="gin"><p><b>${app.name} 안에서는 구글이 로그인을 막아요.</b> 사파리나 크롬에서 열어 주세요.</p>${out ? `<a class="go" id="g-go" href="${esc(out[0])}">${out[1]}</a>` : ''}<p class="ghow">${out ? '열리지 않으면 ' : ''}화면 모서리의 메뉴(⋯)에서 외부 브라우저로 열기를 고르거나, 주소를 복사해 붙여 넣어 주세요.</p><button type="button" class="${out ? 'lnk' : 'go'}" data-act="gate-copy">주소 복사하기</button></div>`
+    : `<button type="button" class="go" id="g-go" data-act="connect">${g.again ? '빠진 권한 허용하기' : '구글 캘린더 연결하기'}</button><p class="ghow">구글 창이 열리면 네 칸을 모두 체크해 주세요.</p>`}
+    <p class="gnote" role="alert">${g.note ? esc(g.note) : ''}</p>
+    ${n || copy ? `<div class="gleft"><p>${n ? `이 브라우저에 적어 둔 기록이 ${n}건 있어요. 연결하면 구글로 옮겨져요.` : '이 브라우저에 지난 기록의 사본이 있어요. 연결하면 이어서 써요.'}</p><button type="button" class="lnk" data-act="export">파일로 받기</button><button type="button" class="lnk" data-act="wipe">지우기</button></div>` : ''}
+    <p class="fine">인터넷 없이도 열리도록 이 브라우저에 사본이 남고, 설정에서 지울 수 있어요. 구글이 만든 앱이 아니에요. <a href="about.html">소개</a> <a href="privacy.html">개인정보 안내</a></p></div></section>
+  <i class="rings"></i>
+  <section class="gpic"><figure><i class="gtape"></i><img src="img/spread.webp" width="1200" height="936" alt="두 쪽으로 펼친 플래너. 왼쪽에 할 일, 오른쪽에 형광펜으로 칠한 시간표가 있다"></figure></section></div></main>`;
+}
+export const missSheet = r => sheet('빠진 권한이 있어요', `<p>${permNames(r.miss)} 칸이 체크되지 않았어요.</p><ul class="mis">${r.miss.includes('tasks') ? '<li>할 일은 구글 할 일 대신 플래너 캘린더에 글로 남아요.</li>' : ''}${r.miss.includes('read') ? '<li>다른 캘린더의 일정과 공휴일은 보이지 않아요.</li>' : ''}</ul><button type="button" class="go" data-act="perm-again">권한 마저 허용하기</button><div class="menu"><button type="button" data-act="perm-ok">이대로 쓰기</button></div>`);
+// 로그인용 ID가 없을 때 처음 한 번: 무엇이고, 기록이 어디에 남는지
+export const helloSheet = () => sheet(`${APP.name} ${APP.edition} <small>(${APP.sub})</small> <span class="beta">${APP.stage}</span>`, `<p class="lead">내 구글 캘린더에 입히는 플래너 스킨.<br>기록은 내 구글 계정에, 이슈타에는 저장되지 않아요.</p><button type="button" class="go" data-act="no">플래너 펼치기</button><p class="fine">구글 연결은 아직 켜지지 않았어요.<br>지금은 이 브라우저에만 저장되니, 중요한 기록은 아직 적지 마세요.</p><p class="fine">인터넷 없이도 열리도록 이 브라우저에 사본이 남고, 설정에서 지울 수 있어요. 구글이 만든 앱이 아니에요. <a href="privacy.html" target="_blank" rel="noopener">개인정보 안내</a></p>`, 'hi');
 export const diarySheet = d => sheet(`${+d.slice(5, 7)}월 ${+d.slice(8)}일 일기`, `<textarea class="diary" id="diary-${d}" data-edit="diary" data-day="${d}" maxlength="7000" aria-label="일기" placeholder="오늘 있었던 일을 적어 보세요">${esc(M.day(d).diary)}</textarea>`, 'paper');
 export const listSheet = (what, l) => sheet({ goal: '이번 달 목표', undated: '날짜 없는 할 일', month: '이달의 메모' }[what], `<ul class="ml2">${l.map(x => what === 'month' ? `<li><button type="button" data-act="memo-menu" data-ref="${ref(x)}">${esc(x.t)}</button></li>` : `<li class="ck ${x.done ? 'done' : ''}"><button type="button" class="sq" data-act="tick" data-ref="${ref(x)}" role="checkbox" aria-checked="${!!x.done}" aria-label="${esc(x.t)}">${x.done ? '<svg viewBox="0 0 12 12"><path d="M2.8 6.3l2.2 2.2 4.3-4.8"/></svg>' : ''}</button><span class="t">${esc(M.todoOf(x).t)}</span><button type="button" class="lnk" data-act="${what === 'goal' ? 'item-menu' : 'todo-menu'}" data-ref="${ref(x)}">더 보기</button></li>`).join('')}</ul><button type="button" class="go" data-act="list-add" data-what="${what}">더하기</button>`);
 export const memoSheet = d => sheet('쪽지', `<ul class="ml2">${M.of(d, 'memo').map(x => `<li><button type="button" data-act="memo-menu" data-ref="${ref(x, d)}">${esc(x.t)}</button></li>`).join('')}</ul><button type="button" class="go" data-act="memo-new" data-day="${d}">쪽지 더하기</button>`);
