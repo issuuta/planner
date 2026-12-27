@@ -39,5 +39,6 @@
 - `js/model.js` 하루, 한 주, 한 달로 모으기
 - `js/google.js` 로그인, 캘린더, 할 일
 - `js/views.js`, `js/app.js`, `css/app.css` 화면
+- `brands.js`, `brands/` 브랜드별 주소와 로고 (더하는 법은 SETUP.md)
 - 글꼴은 Poor Story, Nunito, IBM Plex Sans KR, Gowun Dodum (모두 SIL OFL, Google Fonts에서 불러옴)
 - `sw.js` 인터넷이 없을 때 열기 (버전을 올릴 때 `config.js`와 함께 고칩니다)

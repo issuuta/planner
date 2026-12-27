@@ -307,4 +307,13 @@ dialog::backdrop { background: rgba(58, 50, 44, .42); }
 .narrow .gbook { display: block; margin: 0 auto; max-width: 520px; min-height: 0; } .narrow .gate .rings { position: absolute; z-index: 3; left: 0; top: 0; bottom: 0; width: 0; background: none; } .narrow .gate .rings::before { left: -13px; }
 .narrow .gp { display: block; padding: 24px 20px 8px 28px; } .narrow .gpic { display: block; padding: 20px 20px 26px 28px; }
 .narrow .gp h1 { font-size: 32px; } .narrow .gsub { margin-bottom: 12px; } .narrow .gp .lead { font-size: 19px; line-height: 28px; margin-bottom: 18px; } .narrow .gp .fine { margin-top: 16px; }
+
+/* ---- 브랜드 주소의 로고: 언제나 종이의 오른쪽 위 ---- */
+.blogo { position: absolute; z-index: 2; right: .2rem; top: .17rem; width: calc(var(--bw) * 1rem); height: calc(var(--bh) * 1rem); object-fit: contain; object-position: 100% 50%; pointer-events: none; }
+[data-brand] .page.day { height: 9.26rem; } [data-brand] .rings { height: 9.26rem; } [data-brand] .L, [data-brand] .R { top: .3rem; } [data-brand] .page footer { top: 8.74rem; }
+.gate .blogo { right: 40px; top: 30px; width: calc(var(--bw) * 150px); height: calc(var(--bh) * 150px); }
+[data-brand] .gate .rings { height: auto; }
+.phone .blogo { right: 14px; top: 18px; } .phone[data-brand] .sheet { padding-top: 56px; }
+.phone[data-brand] .page.day { height: auto; padding-top: 58px; } .phone[data-brand] .book.one .rings { height: 100%; } .phone[data-brand] .page footer { top: auto; }
+.narrow .gate .blogo { right: 20px; top: 20px; width: calc(var(--bw) * 120px); height: calc(var(--bh) * 120px); } .narrow[data-brand] .gp { padding-top: 72px; }
 .phone .wn { padding-right: 72px; } .phone .mh small { letter-spacing: .06em; }

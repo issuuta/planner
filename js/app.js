@@ -4,6 +4,7 @@ import * as M from './model.js';
 import * as G from './google.js';
 import * as V from './views.js';
 import { writeTitle, mergeText, MEAL } from './syntax.js';
+import { BASE, BRAND } from './brand.js';
 import { today, addDays, addMonths, isDate, parse, daysBetween, ymd, pad, weekStart } from './dates.js';
 
 const app = document.getElementById('app'), dlg = document.getElementById('dlg'), toastEl = document.getElementById('toast');
@@ -17,10 +18,10 @@ const clamp = (lo, x, hi) => Math.min(hi, Math.max(lo, x));
 function layout() {
   if (V.gated()) { root.style.fontSize = '100px'; root.style.setProperty('--cover', V.COVERS[0][1]); root.dataset.plain = ''; root.className = innerWidth <= 860 ? 'gated narrow' : 'gated'; return; }
   root.classList.remove('gated', 'narrow');
-  const w = innerWidth, h = innerHeight, phone = w < 700 || h < 520, wide = w >= 1000 && w > h * 1.15;
+  const w = innerWidth, h = innerHeight, dh = BRAND ? 978 : 944, phone = w < 700 || h < 520, wide = w >= 1000 && w > h * 1.15;
   st.mode = phone ? 'phone' : wide ? 'spread' : 'one';
   const tall = st.mode === 'one' && st.view !== 'day' && w < h * 1.1;
-  const u = phone ? 1 : st.view === 'day' ? wide ? clamp(.74, Math.min(w / 1262, h / 944), 1.6) : clamp(.85, Math.min(w / 680, h / 944), 1.5) : tall ? clamp(.8, Math.min(w / 848, h / 1000), 1.4) : st.side ? clamp(.62, Math.min(w / 1108, h / 706), 1.8) : clamp(.7, Math.min(w / 846, h / 706), 1.8);
+  const u = phone ? 1 : st.view === 'day' ? wide ? clamp(.74, Math.min(w / 1262, h / dh), 1.6) : clamp(.85, Math.min(w / 680, h / dh), 1.5) : tall ? clamp(.8, Math.min(w / 848, h / 1000), 1.4) : st.side ? clamp(.62, Math.min(w / 1108, h / 706), 1.8) : clamp(.7, Math.min(w / 846, h / 706), 1.8);
   root.style.fontSize = (u * 100).toFixed(2) + 'px'; root.style.setProperty('--cover', st.cover); root.dataset.plain = st.plain ? '1' : '';
   root.classList.toggle('phone', phone); root.classList.toggle('tall', tall); root.classList.toggle('marking', marking()); root.classList.toggle('tool-on', st.tool !== null && st.view === 'day');
 }
@@ -369,7 +370,7 @@ let asked = 0;
 async function fresh() {
   if (CONFIG.sample || location.protocol !== 'https:' || Date.now() - asked < 6e4) return; asked = Date.now();
   try {
-    const r = await fetch('config.js', { cache: 'no-cache' }), v = r.ok && /VERSION = '([\d.]+)'/.exec(await r.text())?.[1];
+    const r = await fetch(BASE + 'config.js', { cache: 'no-cache' }), v = r.ok && /VERSION = '([\d.]+)'/.exec(await r.text())?.[1];
     if (!v || v === VERSION || sessionStorage.getItem('planner-new') === v) return;
     const mine = performance.getEntriesByType('resource').map(e => e.name).filter(u => u.startsWith(location.origin + '/') && /\.(js|css|webmanifest)$/.test(u));
     await Promise.all([location.href.split('#')[0], ...new Set(mine)].map(u => fetch(u, { cache: 'reload' })));
@@ -388,4 +389,4 @@ await S.open(); route(true);
 if (CONFIG.sample && !S.meta.seeded && !S.recs.size) { const { fill } = await import('./sample.js'); typing = true; fill(); typing = false; S.forgetUndo(); S.meta.seeded = S.meta.sample = 1; S.saveMeta(); }
 render(); if (!closed && !G.linked() && !pref('hello')) { pref('hello', 1); open(V.helloSheet()); }
 G.boot(); G.warm(); fresh(); G.lookAt(st.date);
-if ('serviceWorker' in navigator && location.protocol === 'https:' && !CONFIG.sample) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !CONFIG.sample) navigator.serviceWorker.register(BASE + 'sw.js').then(() => BRAND && navigator.serviceWorker.ready.then(r => r.active.postMessage({ keep: [location.pathname, new URL(`${BASE}brands/${BRAND.logo}`, location.href).pathname] }))).catch(() => {});
