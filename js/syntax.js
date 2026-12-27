@@ -99,18 +99,20 @@ export function htmlToText(h = '') {
 export const textToDesc = t => t.replace(/&(?=#?\w+;)/g, '&amp;').replace(/</g, '&lt;');
 
 // 설정은 앱 캘린더의 설명에 적는다: "[노랑] = 기획", "@물 2L"
+const CAL = /^\s*캘린더\s*(켬|끔)\s*:\s*(\S.*)$/; // 플래너에서 보거나 감출 캘린더. 한 줄에 하나씩 적는다
 export function parseSettings(text = '') {
-  const cats = {}, habits = [];
+  const cats = {}, habits = [], cals = {};
   for (const line of text.split('\n')) {
     const m = /^\s*\[([^\]]+)\]\s*=\s*(\S.*)$/.exec(line), k = m && byName.get(m[1].trim());
     if (k) cats[k] = m[2].trim();
+    const c = CAL.exec(line); if (c) { cals[c[2].trim()] = c[1] === '켬'; continue; }
     const p = parseLine(line); if (p?.type === 'habit' && !habits.includes(p.t)) habits.push(p.t);
   }
-  return { cats, habits };
+  return { cats, habits, cals };
 }
-export function writeSettings(text, { cats, habits }) {
-  const keep = text.split('\n').filter(l => { const m = /^\s*\[([^\]]+)\]\s*=/.exec(l); return !(m && byName.has(m[1].trim())) && parseLine(l)?.type !== 'habit'; });
-  return [...keep, ...COLORS.map(c => `[${c.name}] = ${cats[c.k] || c.cat}`), ...habits.map(h => writeLine('habit', h))].join('\n').trim();
+export function writeSettings(text, { cats, habits, cals = {} }) {
+  const keep = text.split('\n').filter(l => { const m = /^\s*\[([^\]]+)\]\s*=/.exec(l); return !(m && byName.has(m[1].trim())) && !CAL.test(l) && parseLine(l)?.type !== 'habit'; });
+  return [...keep, ...COLORS.map(c => `[${c.name}] = ${cats[c.k] || c.cat}`), ...habits.map(h => writeLine('habit', h)), ...Object.entries(cals).map(([n, on]) => `캘린더 ${on ? '켬' : '끔'}: ${n}`)].join('\n').trim();
 }
 
 // ---- 양쪽에서 고친 글 합치기 ----

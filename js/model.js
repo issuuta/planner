@@ -20,6 +20,17 @@ export function saveSettings(patch) {
   if (S.recs.has('settings')) S.put('settings', { desc: text }); else S.create('set', { desc: text }, 'settings');
 }
 
+// ---- 캘린더 켜고 끄기 ----
+// 플래너 화면에서만 감춘다. 구글의 설정과 일정은 그대로다. 고른 것은 플래너 캘린더의 설명에 적혀 다른 기기에도 이어지고,
+// 고르지 않은 것은 처음 상태를 따른다(구글에서 보이게 둔 캘린더는 켜짐). S.meta.cals는 google.js가 받아 둔 구글의 캘린더 목록
+export const OWN = '플래너 일정', TASK = '할 일';
+export const calendars = () => [{ id: 'own', key: OWN, base: true }, { id: 'task', key: TASK, base: true }, ...(O.org ? [{ id: 'org', key: O.org.name, base: true }] : []), ...(S.meta.readOn ? S.meta.cals || [] : [])];
+export const calOn = c => settings().cals[c.key] ?? !!c.base;
+export const calShown = id => { const c = calendars().find(x => x.id === id); return !c || calOn(c); };
+export function setCal(c, on) { const cals = { ...settings().cals }; delete cals[c.key]; if (on !== !!c.base) cals[c.key] = on; saveSettings({ cals }); }
+export const woke = { t: '' };
+function wake(id) { if (calShown(id)) return; const c = calendars().find(x => x.id === id); setCal(c, true); woke.t = c.key; } // 꺼 둔 채 새로 적으면 적은 것이 안 보이므로 다시 켠다
+
 // ---- 모으기 ----
 const DISH = /^(아침|점심|저녁|야식|식사)$/, hhmm = ms => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const LONG = 400; // 여러 날 일정은 이만큼까지 날마다 보여 준다
@@ -29,8 +40,9 @@ function build() {
   if (iv === S.rev()) return map;
   map = new Map(); map.undated = []; map.ddays = []; map.bars = []; map.habits = new Map(); iv = S.rev();
   const day = d => map.get(d) || map.set(d, blank()).get(d);
-  const { cats } = settings();
+  const { cats } = settings(), off = new Set(calendars().filter(c => !calOn(c)).map(c => c.id)), hide = off.has('own');
   const item = (d, x) => {
+    if (x.type === 'todo' && off.has('task')) return;
     if (x.type === 'pen') { day(d).pen = x.t; return; }
     if (x.type === 'stamp') { day(d).stamps.push(x); return; }
     day(d).items.push(x);
@@ -40,7 +52,9 @@ function build() {
   for (const r of S.recs.values()) {
     if (r.gone || r.src === 'set') continue;
     const f = r.f, p = parseTitle(f.title, cats, r.color);
+    if (r.src === 'main' && off.has(r.cal)) continue;
     if (r.src === 'task') {
+      if (off.has('task')) continue;
       const st = f.done ? p.st === 'moved' ? 'moved' : 'done' : p.st;
       const x = { type: 'todo', key: r.key, line: 'task', t: p.t, k: p.tag ? p.k : 0, st, done: st === 'done', day: f.due || '', doneAt: r.doneAt || '', pos: r.pos || 'z' + r.key };
       if (f.due) day(f.due).items.push(x); else map.undated.push(x);
@@ -58,6 +72,7 @@ function build() {
         continue;
       }
       const m = parseLine(f.title);
+      if (!m && !ro && hide) continue;
       if (m) item(d, { ...m, key: r.key, line: 'title', ro });
       else {
         const n = Math.max(1, daysBetween(f.s, f.e)), b = { key: r.key, t: p.t || (p.tag ? catName(p.k) : '(제목 없음)'), k: p.k, ro, n };
@@ -67,6 +82,7 @@ function build() {
       if (!ro) parseRecord(f.desc).items.forEach(i => item(d, { ...i, key: r.key }));
       continue;
     }
+    if (!ro && hide) continue;
     let d = homeDay(f.s);
     const auto = p.tag && (!p.t || p.t === catName(p.k)), first = d, meal = p.tag && p.k === MEAL, long = f.e - f.s >= 864e5; // 하루를 넘게 이어지는 일정은 달과 주에서 막대로 잇는다
     if (!long && !auto && !(meal && DISH.test(p.t))) day(ymd(new Date(f.s))).timed.push({ key: r.key, t: p.t || '(제목 없음)', k: p.k, ro, s: f.s, at: hhmm(f.s) });
@@ -78,8 +94,8 @@ function build() {
       if (e <= D1) break;
     }
   }
-  const mine = new Set([...S.recs.values()].filter(r => !r.gone && r.src === 'cal').map(r => r.f.title + '|' + r.f.s + '|' + r.f.e));
-  for (const e of O.events()) { // 브랜드의 공개 일정. 내 일정으로 담은 것은 내 것만 보인다
+  const mine = new Set([...S.recs.values()].filter(r => !hide && !r.gone && r.src === 'cal').map(r => r.f.title + '|' + r.f.s + '|' + r.f.e));
+  if (!off.has('org')) for (const e of O.events()) { // 브랜드의 공개 일정. 내 일정으로 담은 것은 내 것만 보인다
     if (mine.has(e.t + '|' + e.s + '|' + e.e)) continue;
     const all = typeof e.s === 'string', from = all ? e.s : ymd(new Date(e.s)), n = Math.max(1, all ? daysBetween(e.s, e.e) : daysBetween(from, ymd(new Date(e.e - 1))) + 1), b = { key: 'org' + e.id, t: e.t || '(제목 없음)', k: 0, ro: true, org: 1, n };
     for (let i = 0; i < Math.min(LONG, n); i++) day(addDays(from, i)).org.push({ ...b, i, at: all || i ? '' : hhmm(e.s) });
@@ -176,6 +192,7 @@ export function addDday(d, t) { S.create('cal', { title: writeLine('dday', t), d
 // ---- 할 일: 구글 할 일에, 권한이 없으면 하루 기록의 "- " 줄에 ----
 export const tasksOn = () => !S.meta.account || !!S.meta.tasksOn;
 export function addTodo(d, t, k = 0) {
+  wake('task');
   if (tasksOn()) S.create('task', { title: writeTitle(k, t), notes: '', due: d || '', done: false });
   else addMark(d || ymd(new Date()), 'todo', writeTitle(k, t));
 }
@@ -204,11 +221,12 @@ export function moveTodo(x, d) {
 // ---- 시간표 ----
 // 종일이면 s, e는 날짜(e는 끝난 다음 날), 시간이 있으면 때. 이름과 색을 그대로 두면 구글에 적힌 제목도 건드리지 않는다
 export function saveEvent(key, { s, e, k, t, desc }) {
-  if (!key) return S.create('cal', { title: writeTitle(k, t), desc: desc || '', s, e }).key;
+  if (!key) { wake('own'); return S.create('cal', { title: writeTitle(k, t), desc: desc || '', s, e }).key; }
   const r = S.recs.get(key), p = parseTitle(r.f.title, settings().cats, r.color), same = p.k === k && (p.t || (p.tag ? catName(p.k) : '')) === t;
   S.put(key, { ...(!same && { title: writeTitle(k, t) }), s, e, ...(desc != null && { desc }) }); return key;
 }
 export function titleOf(r) { const p = parseTitle(r.f.title, settings().cats, r.color), auto = p.tag && (!p.t || p.t === catName(p.k)); return { k: p.k, auto, t: p.t || (p.tag ? catName(p.k) : '') }; }
+export const keepEvent = f => { wake('own'); return S.create('cal', f); };
 const mk = (d, s, e, title, desc = '') => S.create('cal', { title, desc, s: at(d, s), e: at(d, e) });
 export function erase(d, s, e, keep) { // 다른 캘린더의 일정, 되풀이 일정, 날을 넘는 일정은 건드리지 않는다
   S.batch(() => {

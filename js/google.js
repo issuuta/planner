@@ -154,7 +154,7 @@ async function pullOrg() {
   catch (e) { if (e.code === 401 || e.message === 'offline') throw e; return e.code === 403 || e.code === 404 ? O.put(null) : 0; }
   return O.put(list);
 }
-export const pullOrgNow = async () => { if (alive() && S.meta.readOn && O.due(6e4)) try { if (await pullOrg()) S.emit('merge'); } catch (_) {} };
+export const pullOrgNow = async () => { if (alive() && S.meta.readOn && M.calShown('org') && O.due(6e4)) try { if (await pullOrg()) S.emit('merge'); } catch (_) {} };
 async function pullNew(id, from, to) { // 지난번 뒤로 바뀐 것만 (지운 것도 함께 온다)
   let n = 0;
   await pages(`${cals(id)}/events`, { singleEvents: 'true', showDeleted: 'true', maxResults: '2500', timeMin: parse(from).toISOString(), timeMax: parse(to).toISOString(), updatedMin: S.meta.since }, ev => { n += take('cal', ev); });
@@ -178,8 +178,11 @@ async function syncSettings(id) {
   if (!r) { S.recs.set('settings', r = { key: 'settings', src: 'set', f: { ...theirs }, b: theirs, gid: id }); }
   else if (!r.b) { // 이 기기에서 먼저 정한 이름과 습관을 캘린더에 있던 것에 더한다
     const a = parseSettings(theirs.desc), m = parseSettings(r.f.desc);
-    r.f = { desc: writeSettings(theirs.desc, { cats: { ...a.cats, ...m.cats }, habits: [...new Set([...a.habits, ...m.habits])] }) }; r.b = theirs; r.gid = id;
-  } else mergeFields(r, theirs);
+    r.f = { desc: writeSettings(theirs.desc, { cats: { ...a.cats, ...m.cats }, cals: { ...a.cals, ...m.cals }, habits: [...new Set([...a.habits, ...m.habits])] }) }; r.b = theirs; r.gid = id;
+  } else { // 켜고 끈 것은 줄이 아니라 캘린더마다 견준다. 두 기기에서 서로 다른 캘린더를 바꿔도 둘 다 남는다
+    const [b, m, t] = [r.b, r.f, theirs].map(x => parseSettings(x.desc).cals), cals = { ...t }; for (const k in { ...b, ...m }) if (m[k] !== b[k]) m[k] === undefined ? delete cals[k] : cals[k] = m[k];
+    mergeFields(r, theirs); const now = parseSettings(r.f.desc), keys = Object.keys({ ...now.cals, ...cals }); if (keys.some(k => now.cals[k] !== cals[k])) r.f = { desc: writeSettings(r.f.desc, { ...now, cals }) };
+  }
   if (S.dirty(r)) { const sent = { ...r.f }; await api(cals(id), 'PATCH', { description: sent.desc }); r.b = sent; }
   S.later('settings');
 }
@@ -254,6 +257,26 @@ function tasksToLines() { // 할 일 권한을 주지 않았으면 이 기기에
   for (const r of [...S.recs.values()]) if (r.src === 'task' && !r.b && !r.gone) { M.taskToLine(r); S.recs.delete(r.key); S.later(r.key); }
 }
 
+// ---- 다른 캘린더 ----
+const near = () => { const m = look.slice(0, 7) + '-01'; return [addMonths(m, -1), addMonths(m, 2)]; };
+const holidays = () => { for (const r of S.recs.values()) if (r.src === 'main' && r.cal.includes('#holiday@')) r.holiday = /^(공휴일|public holiday)/i.test(r.f.desc); };
+const short = id => { let h = 7; for (const c of id) h = (h * 31 + c.codePointAt(0)) >>> 0; return h.toString(36); };
+function named(list) { // 이름으로 고른 것을 기억한다. 이름이 겹치는 캘린더끼리는 서로 바뀌지 않게 캘린더 번호를 줄여 붙인다
+  const title = c => (c.primary ? '기본 캘린더' : c.summaryOverride || c.summary || '이름 없는 캘린더').replace(/\s+/g, ' ').trim(), all = [M.OWN, M.TASK, O.org?.name, ...list.map(title)], rank = c => c.primary ? 0 : c.id.includes('#holiday@') ? 2 : c.selected ? 1 : 3;
+  return [...list].sort((a, b) => rank(a) - rank(b) || (a.id < b.id ? -1 : 1)).map(c => {
+    const name = title(c), key = all.filter(x => x === name).length > 1 ? `${name} (${short(c.id)})` : name;
+    return { id: c.id, key, name, base: !!c.selected, ...(c.id.includes('#holiday@') && { holiday: 1 }) };
+  });
+}
+// 구글에서 꺼 둔 캘린더를 켰을 때: 다음 맞추기를 기다리지 않고 그 캘린더만 받아 온다. 받았거나 이미 있으면 true
+export async function fetchCal(id) {
+  if ([...S.recs.values()].some(r => r.src === 'main' && r.cal === id)) return true;
+  if (!alive()) return false; if (running) { again = wantAll = true; return true; }
+  running = true;
+  try { reindex(); const [from, to] = near(); await pull('main', id, from, to, { cal: id }); holidays(); S.emit('merge'); return true; } catch (e) { if (e.code === 401) say('wait'); return false; }
+  finally { running = false; if (again) soon(150, true); }
+}
+
 // ---- 차례 ----
 let running = false, again = false, timer = 0, wait = 0, bad = 0, wide = 0, look = today();
 export const stale = () => Date.now() - wide > 12e4;
@@ -272,10 +295,10 @@ export async function sync(all) {
       again = false; bad = 0; let n = 0;
       const full = wantAll || !S.meta.since || Date.now() - wide > 9e5; wantAll = false;
       reindex();
-      const m = look.slice(0, 7) + '-01', from = addMonths(m, -1), to = addMonths(m, 2), far = addDays(today(), 400);
+      const [from, to] = near(), far = addDays(today(), 400);
       const others = full || !S.meta.cal ? await listCalendars() : null;
       const cal = others ? (await openCalendar(others)).id : S.meta.cal;
-      if (full) await syncSettings(cal);
+      const set = S.recs.get('settings'); if (full || set && S.dirty(set)) await syncSettings(cal);
       if (!S.meta.tasksOn) tasksToLines();
       const end = to > far ? to : far;
       try { n += full ? await pull('cal', cal, from, end) : await pullNew(cal, from, end); } catch (e) { if (e.code !== 410) throw e; delete S.meta.since; again = true; continue; }
@@ -283,12 +306,13 @@ export async function sync(all) {
       await pushEvents(cal);
       if (S.meta.tasksOn) n += await syncTasks();
       if (full && S.meta.readOn) {
-        const show = others.filter(c => c.id !== cal && c.id !== O.org?.id && c.selected && !c.deleted && c.accessRole !== 'freeBusyReader');
+        S.meta.cals = named(others.filter(c => c.id !== cal && c.id !== O.org?.id && !c.deleted && c.accessRole !== 'freeBusyReader'));
+        const show = S.meta.cals.filter(c => c.base || M.calOn(c)); // 플래너에서 끈 것도 구글에서 보이게 둔 것이면 받아 두어, 다시 켜면 바로 보인다
         for (const c of show) try { n += await pull('main', c.id, from, to, { cal: c.id }); } catch (e) { if (e.code !== 403 && e.code !== 404) throw e; }
         for (const r of [...S.recs.values()]) if (r.src === 'main' && !show.some(c => c.id === r.cal)) { S.recs.delete(r.key); S.later(r.key); n++; }
-        for (const r of S.recs.values()) if (r.src === 'main' && r.cal.includes('#holiday@')) r.holiday = /^(공휴일|public holiday)/i.test(r.f.desc);
+        holidays();
       }
-      if (full && S.meta.readOn && O.due(36e5)) n += await pullOrg();
+      if (full && S.meta.readOn && M.calShown('org') && O.due(36e5)) n += await pullOrg();
       if (full) wide = Date.now();
       if (n || status.both || again) S.emit('merge');
     } while (again && ++turns < 4);

@@ -55,13 +55,13 @@ function taskRows(d, some) {
 // 폰에서는 일정이 많아도 할 일이 너무 내려가지 않게 다섯 개까지만 펴 두고 나머지는 접는다
 function eventRows(d, fold) {
   const all = M.events(d), l = fold && all.length > 6 ? all.slice(0, 5) : all, hid = all.length - l.length;
-  return [l.length + 1, l.map(b => `<li class="row ev ${b.k ? 'k' + b.k : ''} ${b.org ? 'org' : ''}"><span class="cat">${b.n > 1 ? `${b.i + 1}/${b.n}일` : b.at || '종일'}</span><button class="tx" data-act="open-event" data-key="${b.key}" data-day="${d}" title="${esc(b.t)}"><i></i><span class="ln">${esc(b.t)}</span>${b.org ? `<small>${esc(O.org.tag)}</small>` : ''}</button></li>`).join('') + (hid ? `<li class="row"><span class="cat"></span><button class="tx" data-act="ev-all" data-day="${d}"><span class="ln quiet">${hid}개 더 보기</span></button></li>` : '') + `<li class="row add"><span class="cat"></span><button class="tx" data-act="event-new" data-day="${d}"><span class="ln quiet">${l.length ? '일정 더하기' : '일정이 없어요. 눌러서 더하기'}</span></button></li>`];
+  return [l.length + 1, l.map(b => `<li class="row ev ${b.k ? 'k' + b.k : ''} ${b.org ? 'org' : ''}"><span class="cat">${b.n > 1 ? `${b.i + 1}/${b.n}일` : b.at || '종일'}</span><button class="tx" data-act="open-event" data-key="${b.key}" data-day="${d}" title="${esc(b.t)}"><i></i><span class="ln">${esc(b.t)}</span>${b.org ? `<small>${esc(O.org.tag)}</small>` : ''}</button></li>`).join('') + (hid ? `<li class="row"><span class="cat"></span><button class="tx" data-act="ev-all" data-day="${d}"><span class="ln quiet">${hid}개 더 보기</span></button></li>` : '') + `<li class="row add"><span class="cat"></span><button class="tx" data-act="event-new" data-day="${d}"><span class="ln quiet">${l.length ? '일정 더하기' : M.calShown('own') ? '일정이 없어요. 눌러서 더하기' : '일정 더하기'}</span></button></li>`];
 }
 const LINES = 14; // 컴퓨터의 하루 한 쪽에서 할 일과 일정이 나눠 쓰는 줄 수
 function dayLists(d, phone, some, unfold) {
   const [t, tasks] = taskRows(d, some), [e, evs] = eventRows(d, phone && !unfold), m = Math.min(e, Math.max(5, LINES - t)), n = phone ? Math.max(5, t) : LINES - m;
-  return `${lab('EVENTS', 'evs')}<ul class="rows evl ${e > m ? 'long' : ''}" style="--n:${m}">${evs}</ul>
-    <div class="lab tasks" style="--m:${m}"><span>TASKS</span></div><ul class="rows tkl ${t > n ? 'long' : ''}" style="--n:${n};--m:${m}">${tasks}${blank(d).repeat(Math.max(0, n - t))}</ul>`;
+  return `${lab('EVENTS', 'evs').replace('</div>', hid('own') + '</div>')}<ul class="rows evl ${e > m ? 'long' : ''}" style="--n:${m}">${evs}</ul>
+    <div class="lab tasks" style="--m:${m}"><span>TASKS</span>${hid('task')}</div><ul class="rows tkl ${t > n ? 'long' : ''}" style="--n:${n};--m:${m}">${tasks}${blank(d).repeat(Math.max(0, n - t))}</ul>`;
 }
 export function timetable(d, mini) {
   const list = M.lanes(M.day(d).blocks), now = new Date(), nm = now.getHours() * 60 + now.getMinutes();
@@ -125,7 +125,7 @@ const addLine = (id, what, ph, cls = '') => `<li class="ck ${cls}"><span class="
 const task = x0 => { const x = M.todoOf(x0), d = x0.on || '', r = ref(x0, d), on = x.st === 'done'; return `<li class="ck dash ${on ? 'done' : ''} ${x.k ? 'k' + x.k : ''}"><button class="sq" data-act="tick" data-ref="${r}" role="checkbox" aria-checked="${on}" aria-label="${esc(x.t)}">${on ? TICK : ''}</button><input class="ln" id="g-${x.key}-${x.line}" data-edit="todo" data-ref="${r}" value="${esc(x.t)}" aria-label="할 일" autocomplete="off" ${x0.ro ? 'readonly' : ''}><button class="when" data-act="todo-menu" data-ref="${r}" aria-label="${esc(x.t)}, ${d ? md(d) : '날짜 없음'}. 고치기">${d ? `${+d.slice(8)} ${WEEK[dow(d)]}` : '날짜'}</button></li>`; };
 function taskBox(a, z, cap, less) {
   const l = M.tasks(a, z), u = M.someday(a, z), part = (x, n, what) => x.length <= n + 1 ? x.map(task).join('') : x.slice(0, n).map(task).join('') + more(what, x.length - n);
-  return `<section class="s-todo">${tape('TASKS', 3)}<ul class="${cap < 5 ? 'tight' : ''}">${part(l, cap, 'tasks')}<li class="cksep"><span>날짜 없는 할 일</span></li>${part(u, less, 'undated')}${cap < 7 && u.length > less ? '' : addLine('add-undated', 'todo|', '날짜 없이 적기', 'dash')}</ul></section>`;
+  return `<section class="s-todo">${tape('TASKS', 3)}${hid('task')}<ul class="${cap < 5 ? 'tight' : ''}">${part(l, cap, 'tasks')}<li class="cksep"><span>날짜 없는 할 일</span></li>${part(u, less, 'undated')}${cap < 7 && u.length > less ? '' : addLine('add-undated', 'todo|', '날짜 없이 적기', 'dash')}</ul></section>`;
 }
 // 한 주의 하루 칸처럼 자리가 모자랄 때: 일정과 할 일이 어느 쪽도 다 밀려나지 않게 나눈다
 export function share(a, b, room) { if (a + b <= room) return [a, b]; const n = Math.min(a, Math.max(Math.ceil(room / 2), room - b)); return [n, Math.min(b, room - n)]; }
@@ -207,7 +207,7 @@ function bar(st) {
 export function shell(st) {
   const [c, t] = syncText();
   return `<main class="stage v-${st.view}">${st.view === 'day' ? viewDay(st) : st.view === 'week' ? viewWeek(st) : viewMonth(st)}</main>${bar(st)}
-  <div class="chips ${st.tray && st.view === 'day' ? 'up' : ''}">${S.meta.sample ? '<button class="chipb" data-act="clear-sample">예시 내용이에요. 비우고 시작하기</button>' : ''}${st.home ? `<span class="chipb hm"><button data-act="home">${icon('mark')}${homeWord()}</button><button data-act="home-no" aria-label="닫기">${icon('x')}</button></span>` : ''}<button class="chipb sync ${c}" data-act="sync" ${c === 'bad' ? '' : 'hidden'}>${t}</button></div>`;
+  <div class="chips ${st.tray && st.view === 'day' ? 'up' : ''}">${S.meta.sample ? '<button class="chipb" data-act="clear-sample">예시 내용이에요. 비우고 시작하기</button>' : ''}<button class="chipb sync ${c}" data-act="sync" ${c === 'bad' ? '' : 'hidden'}>${t}</button></div>`;
 }
 
 // ---- 북마크, 홈 화면에 추가 ----
@@ -252,7 +252,15 @@ export function orgSheet(e) {
   const when = all ? e.s >= z ? `${md(e.s)} 하루 종일` : `${md(e.s)}부터 ${md(z)}까지` : `${d(e.s)} ${t(e.s)}부터 ${d(e.s) === d(e.e) ? '' : d(e.e) + ' '}${t(e.e)}까지`;
   return sheet(esc(e.t || '(제목 없음)'), `<p>${when}</p>${e.desc ? `<p class="pre">${esc(e.desc)}</p>` : ''}<p class="hint">${esc(BRAND.name)}의 ${esc(O.org.name)}이에요. 내 캘린더에는 적혀 있지 않아요.</p><button type="button" class="go" data-act="org-take">내 일정으로 담기</button><p class="fine">담으면 내 캘린더에 똑같이 적혀요. 나중에 대학 일정이 바뀌어도 담은 것은 그대로예요.</p>`);
 }
-const orgPart = () => !O.org ? '' : `<section><h3>${esc(BRAND.name)} ${esc(O.org.name)}</h3><div class="seg2" role="group" aria-label="${esc(O.org.name)}">${[['1', '보이기'], ['', '숨기기']].map(([v, n]) => `<button type="button" data-act="org-show" data-v="${v}" aria-pressed="${O.shown() === !!v}">${n}</button>`).join('')}</div><p class="hint">${G.linked() && !S.meta.readOn ? '"다른 캘린더의 일정 보기" 권한이 없어서 보이지 않아요. 연결을 끊고 다시 연결하며 네 칸을 모두 체크해 주세요.' : O.state().bad ? '지금은 이 캘린더를 읽을 수 없어요.' : '보기만 하고 내 캘린더에는 적지 않아요.'}</p><div class="menu"><a href="${esc(O.subscribe())}" target="_blank" rel="noopener noreferrer">내 구글 캘린더에도 구독하기</a></div><p class="hint">구독은 컴퓨터 브라우저에서 하면 가장 쉬워요. 한 번 하면 폰의 구글 캘린더에도 나와요.</p></section>`;
+// 캘린더마다 켜고 끄는 단추. 이름 앞 점은 화면에 보이는 그 색이다
+const calRow = c => { const on = M.calOn(c), kind = c.id === 'own' || c.id === 'task' || c.id === 'org' ? c.id : c.holiday ? 'sun' : ''; return `<li><button type="button" role="switch" aria-checked="${on}" data-act="cal" data-id="${esc(c.id)}"><b class="${kind}"></b><span>${esc(c.name || c.key)}</span><i></i></button></li>`; };
+function calPart(more) {
+  const l = M.calendars(), out = l.filter(c => !c.base), z = out.length > 2 ? out : [], a = l.filter(c => !z.includes(c)), no = G.linked() && !S.meta.readOn;
+  return `<section class="cals"><h3>캘린더</h3><ul>${a.map(calRow).join('')}</ul>${z.length ? `<details ${more ? 'open' : ''}><summary>구글에서 꺼 둔 캘린더 ${z.length}개</summary><ul>${z.map(calRow).join('')}</ul></details>` : ''}
+    <p class="hint">플래너에서만 감추고, 구글 캘린더는 그대로예요. 플래너 일정을 꺼도 일기와 목표, 습관은 보여요.${no ? ' 다른 캘린더는 "다른 캘린더의 일정 보기" 권한이 있어야 나와요. 연결을 끊고 다시 연결하며 네 칸을 모두 체크해 주세요.' : ''}${O.org && O.state().bad ? ` 지금은 ${esc(O.org.name)} 캘린더를 읽을 수 없어요.` : ''}</p><p class="hint err" role="status"></p>
+    ${O.org ? `<div class="menu"><a href="${esc(O.subscribe())}" target="_blank" rel="noopener noreferrer">내 구글 캘린더에도 ${esc(O.org.name)} 구독하기</a></div><p class="hint">구독은 컴퓨터 브라우저에서 하면 가장 쉬워요. 한 번 하면 폰의 구글 캘린더에도 나와요.</p>` : ''}</section>`;
+}
+const hid = id => M.calShown(id) ? '' : '<button type="button" class="hid" data-act="settings">꺼 둠</button>';
 // 구글을 연결해야 열리는 첫 장. 로그인용 ID가 들어 있을 때만 쓴다
 export const gated = () => G.ready() && !G.linked() && !CONFIG.sample;
 export const PERM = { own: '이슈타 플래너 캘린더 만들기', list: '캘린더 목록 보기', read: '다른 캘린더의 일정 보기', tasks: '구글 할 일' };
@@ -271,7 +279,6 @@ export function gateView(g) {
     <p class="lead">내 구글 캘린더에 입히는 플래너 스킨.<br>기록은 내 구글 계정에, 이슈타에는 저장되지 않아요.</p>
     ${app ? `<div class="gin"><p><b>${app.name} 안에서는 구글이 로그인을 막아요.</b> 사파리나 크롬에서 열어 주세요.</p>${out ? `<a class="go" id="g-go" href="${esc(out[0])}">${out[1]}</a>` : ''}<p class="ghow">${out ? '열리지 않으면 ' : ''}화면 모서리의 메뉴(⋯)에서 외부 브라우저로 열기를 고르거나, 주소를 복사해 붙여 넣어 주세요.</p><button type="button" class="${out ? 'lnk' : 'go'}" data-act="gate-copy">주소 복사하기</button></div>`
     : `<button type="button" class="go" id="g-go" data-act="connect">${g.again ? '빠진 권한 허용하기' : '구글 캘린더 연결하기'}</button><p class="ghow">구글 창이 열리면 네 칸을 모두 체크해 주세요.${navigator.standalone ? ' 창이 돌아오지 않으면 사파리나 크롬에서 이 주소를 열어 주세요.' : ''}</p>${navigator.standalone ? '<button type="button" class="lnk" data-act="gate-copy">주소 복사하기</button>' : ''}`}
-    ${app || standalone() ? '' : `<button type="button" class="lnk hmg" data-act="home">${icon('mark')}${homeWord()}</button>`}
     <p class="gnote" role="alert">${g.note ? esc(g.note) : ''}</p>
     ${n || copy ? `<div class="gleft"><p>${n ? `이 브라우저에 적어 둔 기록이 ${n}건 있어요. 연결하면 구글로 옮겨져요.` : '이 브라우저에 지난 기록의 사본이 있어요. 연결하면 이어서 써요.'}</p><button type="button" class="lnk" data-act="export">파일로 받기</button><button type="button" class="lnk" data-act="wipe">지우기</button></div>` : ''}
     <p class="fine">인터넷 없이도 열리도록 이 브라우저에 사본이 남고, 설정에서 지울 수 있어요. 구글이 만든 앱이 아니에요. <a href="${BASE}about.html">소개</a> <a href="${BASE}privacy.html">개인정보 안내</a></p></div></section>
@@ -302,14 +309,13 @@ const RULES = [
   ['도장: DAY OFF', '기록의 설명', '날짜 옆에 도장이 찍혀요.'], ['펜: 파랑', '기록의 설명', '그날의 펜 색.'], ['! 토익 시험', '그날의 종일 일정 제목', 'D-day로 세어 줘요.'], ['표시 없는 글', '기록의 설명', '일기가 돼요. --- 아래는 모두 일기로 읽어요.'],
 ];
 export const guideSheet = () => sheet('캘린더에 바로 적는 법', `<p>구글 캘린더 앱에서 <b>${APP.name}</b> 캘린더를 골라 아래처럼 적으면 여기에 그대로 나타나요.</p><dl class="rules">${RULES.map(([a, w, b]) => `<div><dt><code>${esc(a)}</code><small>${w}</small></dt><dd>${b}</dd></div>`).join('')}</dl><p>할 일은 구글 할 일에 적어요. 날짜를 정한 것은 그날에, 정하지 않은 것은 "날짜 없는 할 일"에 나와요. 제목 앞에 <code>[분홍]</code>을 붙이면 분류가 되고, <code>△</code>는 조금 함, <code>→</code>는 다른 날로 옮김이에요.</p><p>표시를 잘못 적어도 글은 지워지지 않고 그대로 보여요.</p>`);
-export function settingsSheet(st, note) {
+export function settingsSheet(st, note, more) {
   const { habits } = M.settings(), on = G.linked(), s = G.status;
   const why = { nocal: `${APP.name} 캘린더가 구글에서 지워졌어요. 이 기기의 기록으로 다시 만들 수 있어요.`, limit: '구글이 잠시 요청을 막았어요. 잠시 뒤 다시 보내요.', bad: '구글이 받지 않은 기록이 있어요. 아주 긴 글이면 나눠 적어 주세요. 이 기기에는 남아 있어요.', google: '구글이 응답하지 않아요. 잠시 뒤 다시 보내요.' }[s.state === 'error' ? s.msg : ''];
-  return sheet('설정', `<section><h3>내 구글 캘린더에 입히는 스킨</h3><p class="hint">기록은 내 구글 계정에 저장되고, 이슈타에는 저장되지 않아요. 이 브라우저에는 사본이 남아요.</p>${note ? `<p class="hint">${note}</p>` : ''}${why ? `<p class="hint">${why}</p>` : ''}
+  return sheet('설정', `${standalone() ? '' : `<button type="button" class="hmg" data-act="home">${icon('mark')}${homeWord()}</button>`}${calPart(more)}<section><h3>내 구글 캘린더에 입히는 스킨</h3><p class="hint">기록은 내 구글 계정에 저장되고, 이슈타에는 저장되지 않아요. 이 브라우저에는 사본이 남아요.</p>${note ? `<p class="hint">${note}</p>` : ''}${why ? `<p class="hint">${why}</p>` : ''}
     ${on ? `<p>${esc(S.meta.account)}</p><p class="hint">시간표와 기록은 ${APP.name} 캘린더에, 할 일은 ${S.meta.tasksOn ? '구글 할 일에' : '기록의 "- " 줄에'} 저장돼요.${s.at ? ` 마지막으로 맞춘 때는 ${new Date(s.at).toTimeString().slice(0, 5)}이에요.` : ''}</p><div class="menu"><button type="button" data-act="${s.msg === 'nocal' ? 'remake' : 'connect'}">${s.msg === 'nocal' ? `${APP.name} 캘린더 다시 만들기` : s.state === 'wait' ? '다시 연결하기' : '지금 맞추기'}</button><button type="button" data-act="disconnect">연결 끊기</button><button type="button" data-act="leave">공용 컴퓨터 쓰기 끝내기</button></div>`
     : G.ready() ? `<p>본인 구글 캘린더에 <b>${APP.name}</b> 캘린더를 만들어 기록을 담아요. 다른 캘린더의 일정은 보여 주기만 하고 바꾸지 않아요.</p><button type="button" class="go" data-act="connect">구글로 연결하기</button>` : '<button type="button" class="go" disabled>구글 연결은 아직 켜지지 않았어요</button><p class="hint">지금은 이 브라우저에만 저장되니, 중요한 기록은 아직 적지 마세요.</p>'}
-    <div class="menu"><button type="button" data-act="guide">캘린더에 바로 적는 법</button>${standalone() ? '' : `<button type="button" data-act="home">${homeWord()}</button>`}</div></section>
-  ${orgPart()}
+    <div class="menu"><button type="button" data-act="guide">캘린더에 바로 적는 법</button></div></section>
   <section><h3>형광펜 분류</h3><div class="cats">${COLORS.map(c => `<label class="k${c.k}"><i></i><input data-cat="${c.k}" value="${esc(M.catName(c.k))}" maxlength="8" aria-label="${c.name} 형광펜 분류"></label>`).join('')}</div><p class="hint">회색과 식사는 쓴 시간에 더하지 않아요.</p></section>
   <section><h3>습관</h3><ul class="hs">${habits.map(h => `<li><span>${esc(h)}</span><button type="button" class="tb" data-act="habit-del" data-name="${esc(h)}" aria-label="${esc(h)} 빼기">${icon('x')}</button></li>`).join('')}</ul><div class="menu"><button type="button" data-act="habit-new">습관 더하기</button></div></section>
   <section><h3>보기</h3><div class="seg2" role="group" aria-label="글씨체"><button type="button" data-act="font" data-v="" aria-pressed="${!st.plain}">손글씨</button><button type="button" data-act="font" data-v="1" aria-pressed="${!!st.plain}">단정한 글씨</button></div></section>

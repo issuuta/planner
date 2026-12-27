@@ -11,7 +11,7 @@ import { today, addDays, addMonths, isDate, parse, daysBetween, ymd, pad, weekSt
 const app = document.getElementById('app'), dlg = document.getElementById('dlg'), toastEl = document.getElementById('toast');
 const root = document.documentElement;
 const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem('planner-' + k); localStorage.setItem('planner-' + k, v); } catch (_) {} return null; };
-const st = { view: 'month', date: today(), on: '', tool: null, tray: false, side: pref('side') !== '0', plain: pref('plain') || '', cover: pref('cover') || V.COVERS[0][1], mode: '', home: !pref('home') && !V.standalone() && !CONFIG.sample };
+const st = { view: 'month', date: today(), on: '', tool: null, tray: false, side: pref('side') !== '0', plain: pref('plain') || '', cover: pref('cover') || V.COVERS[0][1], mode: '' };
 let ctx = null; // 열려 있는 창이 다루는 것
 
 // ---- 화면 크기: 종이 한 장이 화면에 꼭 맞게 글자까지 함께 키우고 줄인다 ----
@@ -62,6 +62,7 @@ function bar() { // 글을 쓰는 동안에는 화면을 다시 그리지 않고
 let typing = false;
 S.onChange(why => {
   if (why === 'edit') G.soon();
+  if (M.woke.t) { const t = M.woke.t; M.woke.t = ''; setTimeout(() => toast(`꺼 둔 ${t}을 다시 켰어요`), 0); }
   if (typing || why === 'save') return bar();
   if (why === 'merge' && (editing() || paint)) { stale = true; return bar(); }
   render();
@@ -86,14 +87,17 @@ const close = () => { if (dlg.open) dlg.close(); };
 dlg.addEventListener('close', () => { if (ctx?.r) G.refuse(); ctx = null; // 고르지 않고 닫으면 연결하지 않는다
   dlg.innerHTML = ''; if (stale) render(); });
 dlg.addEventListener('click', e => { if (e.target === dlg) close(); });
-const settings = note => open(V.settingsSheet(st, note), { kind: 'settings' });
+// 맞추기가 끝나 창을 다시 그려도 보던 자리와 펼친 목록, 누르던 단추는 그대로 둔다
+const settings = note => {
+  const was = dlg.open && ctx?.kind === 'settings', y = dlg.scrollTop, on = was && document.activeElement?.dataset?.id, more = was && !!dlg.querySelector('.cals details')?.open;
+  open(V.settingsSheet(st, note, more), { kind: 'settings' }); if (was && !note) dlg.scrollTop = y; if (on) [...dlg.querySelectorAll('.cals [data-id]')].find(b => b.dataset.id === on)?.focus({ preventScroll: true });
+};
 const val = id => dlg.querySelector('#' + id)?.value.trim() || '';
 const err = t => { const e = dlg.querySelector('.err'); if (e) e.textContent = t; };
 function ask(title, fields, label, ok) { open(V.askSheet(title, fields, label), { ok }); setTimeout(() => dlg.querySelector('input,textarea')?.focus(), 30); }
 
 let install = null; // 안드로이드 크롬이 건네준 설치 창
 addEventListener('beforeinstallprompt', e => { if (V.device() !== 'android') return; e.preventDefault(); install = e; });
-const noHome = () => { pref('home', 1); if (st.home) { st.home = false; render(); } };
 const act = () => st.on || st.date; // 두 쪽 가운데 마지막으로 만진 날
 function find(refText) {
   const [d, type, key, line, t] = JSON.parse(refText);
@@ -191,9 +195,13 @@ const acts = {
   'list-add'(b) { const w = b.dataset.what; if (w === 'tasks') { const [a] = span(), d = shows(today()) ? today() : a; return eventForm({ kind: 'todo', day: d, all: true, from: d, to: d, k: 0, t: '' }); } ask('더하기', [{ id: 'm', label: '내용', value: '' }], '더하기', () => { if (!val('m')) return err('내용을 적어 주세요'); w === 'undated' ? M.addTodo('', val('m')) : M.addMark(st.date.slice(0, 7) + '-01', w, val('m')); showList(w); }); },
   undo() { if (S.undo()) toast('되돌렸어요'); }, redo() { if (S.redo()) toast('다시 했어요'); },
   // 북마크는 브라우저가 단추로 넣지 못하게 막아 방법을 알려 준다. 안드로이드는 설치 창을 띄울 수 있으면 띄운다
-  async home() { noHome(); if (install) { const e = install; install = null; try { e.prompt(); await e.userChoice; } catch (_) { open(V.homeSheet(true)); } } else open(V.homeSheet(V.device() === 'android')); },
-  'home-no'() { noHome(); }, 'org-show'(b) { O.show(!!b.dataset.v); if (b.dataset.v) G.pullOrgNow(); settings(); },
-  'org-take'() { const { e } = ctx; S.create('cal', { title: e.t, desc: e.desc || '', s: e.s, e: e.e }); close(); toast('내 일정으로 담았어요', true); },
+  async home() { if (install) { const e = install; install = null; try { e.prompt(); await e.userChoice; } catch (_) { open(V.homeSheet(true)); } } else open(V.homeSheet(V.device() === 'android')); },
+  async cal(b) { // 누르면 바로 보이고 사라진다. 구글에 있는 일정과 설정은 바꾸지 않는다
+    const c = M.calendars().find(x => x.id === b.dataset.id); if (!c) return; const on = !M.calOn(c); M.setCal(c, on); b.setAttribute('aria-checked', on); err('');
+    if (!on || c.id === 'own' || c.id === 'task') return; if (c.id === 'org') return G.pullOrgNow();
+    if (!await G.fetchCal(c.id) && ctx?.kind === 'settings') err('켰어요. 일정은 구글과 다시 이어지면 나와요.');
+  },
+  'org-take'() { const { e } = ctx; M.keepEvent({ title: e.t, desc: e.desc || '', s: e.s, e: e.e }); close(); toast('내 일정으로 담았어요', true); },
   'ev-all'(b) { st.evAll = b.dataset.day; render(); },
   settings: () => settings(), guide: () => open(V.guideSheet()),
   search() { open(V.searchSheet(''), { kind: 'search' }); dlg.querySelector('#q').focus(); }, hit: b => { const d = b.dataset.day; close(); d ? go('day', d) : go('month', st.date); },
