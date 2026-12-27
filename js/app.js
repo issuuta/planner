@@ -157,7 +157,7 @@ function enter(fresh) { const { r } = ctx, n = S.waiting(), first = !G.linked();
 // ---- 누르기 ----
 const step = n => st.view === 'month' ? addMonths(st.date, n) : addDays(st.date, n * (st.view === 'week' ? 7 : st.mode === 'spread' ? 2 : 1));
 const lists = { goal: () => M.month(st.date.slice(0, 7) + '-01', 'goal'), month: () => M.month(st.date.slice(0, 7) + '-01', 'month'), undated: () => M.someday(...span()), tasks: () => M.tasks(...span()) };
-const showList = what => open(V.listSheet(what, lists[what](), what === 'tasks' && `${st.view === 'month' ? `${+st.date.slice(5, 7)}월` : '이 주'}의 할 일`), { kind: 'list', what });
+const showList = what => open(V.listSheet(what, lists[what](), what === 'tasks' && `${st.view === 'month' ? `${+st.date.slice(5, 7)}월` : '이 주'}의 할 일`, ctx?.kind === 'list' && ctx.what === what && dlg.querySelector('.fold')?.open), { kind: 'list', what });
 const URLS = /https?:\/\/[^\s<]+[^\s<.,)]/;
 const acts = {
   view: b => go(b.dataset.view, st.date), today: () => go(st.view, today()), prev: () => go(st.view, step(-1)), next: () => go(st.view, step(1)),
@@ -203,10 +203,10 @@ const acts = {
     else { n.all = dlg.querySelector('#b-all').checked; n.s = val('b-s') || n.s; n.e = val('b-e') || n.e; n.desc = dlg.querySelector('#b-d').value; if (isDate(val('b-de'))) n.to = val('b-de'); if (isDate(val('b-ds'))) n.from = val('b-ds'); n.day = n.from; }
     n.t = val('b-t'); n.kind = v; eventForm(n);
   },
-  't-del'() { M.dropItem(ctx.x); close(); toast('지웠어요', true); },
-  'item-menu'(b) { const x = find(b.dataset.ref); if (x) open(V.menuSheet(x.t, [['t-del', '지우기', 'danger']]), { x }); },
+  't-del'() { const { x, back } = ctx; M.dropItem(x); close(); if (back) showList(back); toast('지웠어요', true); },
+  'item-menu'(b) { const x = find(b.dataset.ref); if (x) open(V.menuSheet(x.t, [['m-edit', '고치기'], ['t-del', '지우기', 'danger']]), { x, back: ctx?.kind === 'list' ? ctx.what : '' }); },
   'memo-menu'(b) { const x = find(b.dataset.ref); if (x) open(V.menuSheet(x.t, [...(URLS.test(x.t) ? [[URLS.exec(x.t)[0], '링크 열기']] : []), ['m-edit', '고치기'], ['t-del', '지우기', 'danger']]), { x }); },
-  'm-edit'() { const { x } = ctx; ask('메모 고치기', [{ id: 'm', label: '메모', area: 3, value: x.t }], '저장', () => { if (val('m')) M.setItem(x, { t: val('m') }); else M.dropItem(x); close(); }); },
+  'm-edit'() { const { x, back } = ctx, n = { goal: '목표', dday: '디데이' }[x.type] || '메모'; ask(n + ' 고치기', [{ id: 'm', label: n, area: 3, value: x.t }], '저장', () => { if (val('m')) M.setItem(x, { t: val('m') }); else M.dropItem(x); close(); if (back) showList(back); }); },
   'dday-menu'(b) { const x = find(b.dataset.ref); if (x) open(V.menuSheet(x.t, [['m-edit', '고치기'], ['t-del', '지우기', 'danger']]), { x }); },
   'dday-new': () => ask('디데이 더하기', [{ id: 't', label: '이름', value: '', ph: '토익 시험' }, { id: 'd', label: '날짜', type: 'date', value: addDays(today(), 7) }], '더하기', () => { if (!val('t')) return err('이름을 적어 주세요'); if (!isDate(val('d'))) return err('날짜를 골라 주세요'); M.addDday(val('d'), val('t')); close(); }),
   habit(b) { if ('fine' in b.dataset && globalThis.matchMedia?.('(pointer: coarse)').matches) return toast('하루나 한 주 화면에서 표시할 수 있어요'); M.toggleHabit(b.dataset.day, b.dataset.name) || toast(LOCKED); },
@@ -215,7 +215,7 @@ const acts = {
   bcolor: b => { ctx.b.k = +b.dataset.k; dlg.querySelectorAll('.pick button').forEach(x => x.setAttribute('aria-pressed', x === b)); },
   'time-new'(b) { const n = new Date(), h = b.dataset.day === today() ? Math.min(23, Math.max(6, n.getHours())) : 9; newBlock(b.dataset.day, h * 60, h * 60 + 60); },
   'event-new'(b) { const t = today(), d = b?.dataset.day || st.view === 'day' ? act() : shows(t) ? t : st.view === 'week' ? weekStart(st.date) : st.date.slice(0, 7) + '-01'; eventForm({ all: true, from: d, to: d, k: 0, t: '' }); },
-  'b-del'() { const { x, key } = ctx.b; x ? M.dropItem(x) : S.del(key); close(); toast('지웠어요', true); },
+  'b-del'() { const { x, key, back } = ctx.b; x ? M.dropItem(x) : S.del(key); close(); if (back) showList(back); toast('지웠어요', true); },
   'open-event': b => openEvent(b.dataset.key),
   ok: () => ctx?.ok?.(),
   font: b => { st.plain = b.dataset.v; pref('plain', st.plain); render(); settings(); },
