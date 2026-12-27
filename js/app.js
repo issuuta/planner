@@ -205,6 +205,7 @@ const acts = {
     if (!await G.fetchCal(c.id) && ctx?.kind === 'settings') err('켰어요. 일정은 구글과 다시 이어지면 나와요.');
   },
   'org-take'() { const { e } = ctx; M.keepEvent({ title: e.t, desc: e.desc || '', s: e.s, e: e.e }); close(); toast('내 일정으로 담았어요', true); },
+  'todo-add'(b) { st.adding = b.dataset.day; const x = document.getElementById('add-todo-' + b.dataset.day); x.closest('.row').classList.add('on'); app.querySelector('.tkl .row.none')?.remove(); x.focus(); x.scrollIntoView?.({ block: 'nearest' }); },
   'ev-all'(b) { st.evAll = b.dataset.day; render(); },
   settings: () => settings(), guide: () => open(V.guideSheet()),
   search() { open(V.searchSheet(''), { kind: 'search' }); dlg.querySelector('#q').focus(); }, hit: b => { const d = b.dataset.day; close(); d ? go('day', d) : go('month', st.date); },
@@ -216,7 +217,7 @@ const acts = {
   'perm-again'() { ctx = null; close(); connect({ again: true }); }, 'perm-ok'() { const { r } = ctx; if (r.other) whose(r); else enter(); },
   async 'gate-copy'() { const u = location.origin + location.pathname; try { await navigator.clipboard.writeText(u); toast('주소를 복사했어요. 사파리나 크롬에 붙여 넣어 주세요'); } catch (_) { ask('주소를 길게 눌러 복사해 주세요', [{ id: 'u', label: '주소', value: u }], '닫기', close); setTimeout(() => dlg.querySelector('#u')?.select(), 40); } },
   tick(b) { const x = find(b.dataset.ref); if (!x) return; if (!(x.type === 'todo' ? M.setTodo(x, { st: M.todoOf(x).st === 'done' ? '' : 'done' }) : M.setItem(x, { done: !x.done }))) return toast(LOCKED); if (ctx?.kind === 'list') showList(ctx.what); },
-  status(b) { // 빈 칸은 바로 ○, 이미 표시가 있으면 무엇으로 바꿀지 고른다
+  status(b) { // 빈 칸은 바로 끝냄, 이미 표시가 있으면 무엇으로 바꿀지 고른다
     const x = find(b.dataset.ref); if (!x) return; if (x.ro) return toast(LOCKED); if (st.tool !== null && st.view === 'day' && brush(x)) return;
     if (!M.todoOf(x).st) M.setTodo(x, { st: 'done' }); else acts['todo-menu'](b);
   },
@@ -267,7 +268,7 @@ document.addEventListener('click', e => {
 });
 
 // ---- 쓰기 ----
-// 형광펜을 들고 할 일을 누르면 칠하고 ○, 지우개면 색과 표시를 지운다
+// 형광펜을 들고 할 일을 누르면 분류를 붙이고 끝냄, 지우개면 색과 표시를 지운다
 const brush = x => { const t = st.tool; if (t === 't' || t === MEAL) return false; if (x.ro) { toast(LOCKED); return true; } M.setTodo(x, t ? { k: t, st: 'done' } : { k: 0, st: '' }); return true; };
 const onInput = e => {
   const x = e.target, d = x.dataset; if (!d.edit) return; const mir = x.previousElementSibling; if (mir?.classList.contains('mir')) mir.textContent = x.value;
