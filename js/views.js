@@ -152,12 +152,19 @@ export function syncText() {
 const VN = { month: '월간', week: '주간', day: '일간' };
 const tb = (act, ic, label, cls = '', extra = '') => `<button class="tb ${cls}" data-act="${act}" aria-label="${label}" title="${label}" ${extra}>${icon(ic)}</button>`;
 const tools = st => `<button class="tb ink" data-act="pen-color" aria-label="그날의 펜 색"><i style="background:${M.penColor(st.on || st.date)}"></i></button><hr>${COLORS.map(c => `<button class="mk0" data-act="tool" data-tool="${c.k}" aria-pressed="${st.tool === c.k}" aria-label="${c.name} 형광펜, ${esc(M.catName(c.k))}" title="${esc(M.catName(c.k))}">${marker(c.k)}</button>`).join('')}<hr><button class="tb rub" data-act="tool" data-tool="0" aria-pressed="${st.tool === 0}"><i></i><span>지우개</span></button><button class="tb" data-act="tool" data-tool="t" aria-pressed="${st.tool === 't'}">${icon('text')}<span>글씨</span></button><button class="tb" data-act="tool" data-tool="${MEAL}" aria-pressed="${st.tool === MEAL}">${FORK.replace(/<circle[^>]*>/, '')}<span>밥</span></button><hr><button class="tb" data-act="deco">${icon('deco')}<span>꾸미기</span></button>`;
+// 도구 막대의 작은 달력: 펼쳐 둔 달, 주, 날을 보여 준다. 누르면 오늘로 간다
+export function where(st) {
+  const d = st.date, mo = x => +x.slice(5, 7), da = x => +x.slice(8), full = x => `${mo(x)}월 ${da(x)}일 ${WEEK[dow(x)]}요일`;
+  if (st.view === 'month') return { n: `${mo(d)}월`, sub: `${d.slice(0, 4)}년`, say: `${d.slice(0, 4)}년 ${mo(d)}월` };
+  const a = st.view === 'week' ? weekStart(d, st.first) : d, z = st.view === 'week' ? addDays(a, 6) : st.mode === 'spread' ? addDays(a, 1) : a, sub = mo(a) === mo(z) ? `${mo(a)}월` : `${mo(a)}-${mo(z)}월`;
+  return a === z ? { n: da(d), sub: `${sub}(${WEEK[dow(d)]})`, say: full(d) } : { n: `${da(a)}-${da(z)}`, sub, say: `${full(a)}부터 ${full(z)}까지`, wide: 1 };
+}
 function bar(st) {
-  const day = st.view === 'day', phone = st.mode === 'phone', [c] = syncText();
+  const day = st.view === 'day', phone = st.mode === 'phone', at = where(st), [c] = syncText();
   const vb = v => `<button class="vw" data-act="view" data-view="${v}" ${st.view === v ? 'aria-current="page"' : ''}>${icon(v)}<span>${VN[v]}</span></button>`;
   const views = day || phone ? `<button class="vw sel" data-act="views" aria-label="보기 바꾸기, 지금 ${VN[st.view]}">${icon(st.view)}<span>${VN[st.view]}<svg class="ud" viewBox="0 0 6 12" aria-hidden="true"><path d="M1 4.4L3 2l2 2.400M1 7.600L3 10l2-2.400"/></svg></span></button>` : vb('month') + vb('week') + vb('day');
   const add = tb('event-new', 'plus', '일정 넣기', 'add');
-  const nav = `${tb('prev', 'left', '이전')}<button class="cald" data-act="today" aria-label="오늘로 가기"><b>${new Date().getDate()}</b></button>${tb('next', 'right', '다음')}`;
+  const nav = `${tb('prev', 'left', '이전')}<button class="cald ${at.wide ? 'wide' : ''}" data-act="today" aria-label="${at.say}. 누르면 오늘로 가요" title="${at.say}"><b>${at.n}</b><small>${at.sub}</small></button>${tb('next', 'right', '다음')}`;
   const end = `${tb('undo', 'undo', '되돌리기', '', S.canUndo() ? '' : 'disabled')}${phone ? '' : tb('redo', 'redo', '다시 하기', '', S.canRedo() ? '' : 'disabled')}`;
   const gear = `<button class="tb gear ${c}" data-act="settings" aria-label="설정" title="설정">${icon('set')}</button>`;
   if (phone) return `${day && st.tray ? `<nav class="tray" aria-label="펜">${tools(st)}</nav>` : ''}<nav class="bar" aria-label="도구">${views}${nav}${add}${day ? tb('tray', 'pens', '펜 꺼내기', st.tray ? 'act' : '') : ''}${tb('search', 'search', '찾기')}${end}${gear}</nav>`;
