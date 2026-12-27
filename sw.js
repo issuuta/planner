@@ -1,5 +1,5 @@
 // 인터넷이 없어도 열리도록 앱 파일과 글꼴만 담아 둔다. 구글과 주고받는 기록은 담지 않는다.
-const V = 'planner-2.5.1', SHELL = ['./', 'index.html', 'config.js', 'brands.js', 'css/app.css', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'img/spread.webp', ...['app', 'brand', 'dates', 'google', 'model', 'store', 'syntax', 'views'].map(f => `js/${f}.js`)];
+const V = 'planner-2.6.0', SHELL = ['./', 'index.html', 'config.js', 'brands.js', 'css/app.css', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'img/spread.webp', ...['app', 'brand', 'dates', 'google', 'model', 'store', 'syntax', 'views'].map(f => `js/${f}.js`)];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 // 열어 본 브랜드 주소와 로고는 새 버전으로 바뀔 때도 옮겨 담는다
 const branded = u => { const p = new URL(u).href.slice(self.registration.scope.length); return /^(brands\/[\w.-]+|[a-z0-9-]+\/)$/.test(p); };

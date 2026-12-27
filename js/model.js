@@ -108,6 +108,10 @@ export function events(d) {
   return [...o.allday, ...long, ...o.timed];
 }
 export const undated = () => build().undated;
+// 할 일 상자: 보는 동안(달, 주, 날)의 할 일은 남은 것 먼저 날짜 순서로, 날짜 없는 것은 따로. 다른 날로 넘긴 것은 그날 쪽에만 보인다
+const left = l => [...l.filter(x => x.st !== 'done'), ...l.filter(x => x.st === 'done')];
+export function tasks(a, z) { const out = []; for (let d = a; d <= z; d = addDays(d, 1)) for (const x of of(d, 'todo')) if (todoOf(x).st !== 'moved') out.push({ ...x, on: d }); return left(out); }
+export function someday(a, z) { return left(undated().filter(x => { if (!x.done || !x.doneAt) return x.st !== 'moved'; const d = ymd(new Date(x.doneAt)); return d >= a && d <= z; })); }
 export const month = (d, type) => { const m = d.slice(0, 7), out = []; for (let i = 1; i <= monthDays(d); i++) out.push(...of(`${m}-${pad(i)}`, type)); return out; };
 export const ddays = from => build().ddays.filter(x => x.day >= from).sort((a, b) => a.day < b.day ? -1 : 1);
 export const habits = d => [...new Set([...settings().habits, ...(build().habits.get(d.slice(0, 7)) || [])])];
@@ -168,6 +172,15 @@ export function setTodo(x, patch) {
 }
 export function passTodo(x, d) { // 이 날에는 →를 남기고 d에 새로 적는다
   const n = todoOf(x); return S.batch(() => { if (!setTodo(x, { st: 'moved' })) return false; addTodo(d, n.t, n.k); return true; });
+}
+// 할 일 창에서 저장: 이름, 색, 표시, 날짜를 한 번에 바꾼다. from은 지금 적힌 날, d는 옮길 날(없으면 '')
+export function saveTodo(x, from, { t, k, st, d }) {
+  return S.batch(() => {
+    const n = { t, k, ...(st !== undefined && st !== 'moved' && { st }) }, o = todoOf(x); let y = x;
+    if (t !== o.t || k !== o.k || 'st' in n && n.st !== o.st) { if (!setTodo(x, n)) return false; y = x.line === 'task' ? { ...x, ...n } : { ...x, t: writeTitle(k, t), st: n.st ?? x.st }; }
+    if (st === 'moved') return o.st === 'moved' || passTodo(y, addDays(from, 1));
+    if (d !== from) moveTodo(y, d); return true;
+  });
 }
 export function moveTodo(x, d) {
   S.batch(() => { if (x.line === 'task') S.put(x.key, { due: d }); else { const n = todoOf(x); if (dropItem(x)) addTodo(d, n.t, n.k); } });
