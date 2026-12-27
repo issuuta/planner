@@ -32,9 +32,9 @@ function route(start) {
   let back = !start; try { back ||= !!sessionStorage.getItem('planner-tab'); sessionStorage.setItem('planner-tab', 1); } catch (_) {}
   if (back && m && isDate(m[2])) { st.view = m[1]; st.date = m[2]; } else { st.view = 'month'; st.date = today(); if (m) try { history.replaceState(null, '', location.pathname + location.search); } catch (_) {} }
 }
-function go(view, date) {
+function go(view, date, deeper) { // deeper: 한 단계 안으로 들어갈 때. 뒤로 가면 보던 달이나 주로 돌아온다
   st.view = view; st.date = date; st.on = '';
-  const h = `#${view}-${date}`; if (location.hash !== h) { try { history.replaceState(null, '', h); } catch (_) { location.hash = h; } }
+  const h = `#${view}-${date}`; if (location.hash !== h) { try { history[deeper ? 'pushState' : 'replaceState'](null, '', h); } catch (_) { location.hash = h; } }
   render(); G.lookAt(date);
 }
 
@@ -151,7 +151,10 @@ const showList = what => open(V.listSheet(what, lists[what]()), { kind: 'list', 
 const URLS = /https?:\/\/[^\s<]+[^\s<.,)]/;
 const acts = {
   view: b => go(b.dataset.view, st.date), today: () => go(st.view, today()), prev: () => go(st.view, step(-1)), next: () => go(st.view, step(1)),
-  open: b => { go('day', b.dataset.day); scrollTo(0, 0); }, views: () => open(V.menuSheet('보기', [['v-month', '월간'], ['v-week', '주간'], ['v-day', '일간']])),
+  open(b) { // 달에서 누르면 그 주로, 주에서 누르면 그 날로
+    const d = b.dataset.day, week = st.view === 'month'; go(week ? 'week' : 'day', d, true); scrollTo(0, 0);
+    if (week && st.mode === 'phone' && d !== weekStart(d, st.first)) app.querySelector(`.wd[data-day="${d}"]`)?.scrollIntoView?.();
+  }, views: () => open(V.menuSheet('보기', [['v-month', '월간'], ['v-week', '주간'], ['v-day', '일간']])),
   'v-month'() { close(); go('month', st.date); }, 'v-week'() { close(); go('week', st.date); }, 'v-day'() { close(); go('day', st.date); },
   'pick-day': b => ask('어느 날을 펼칠까요?', [{ id: 'd', label: '날짜', type: 'date', value: b.dataset.day }], '펼치기', () => { if (!isDate(val('d'))) return err('날짜를 골라 주세요'); const d = val('d'); close(); go('day', d); }),
   side() { st.side = !st.side; pref('side', st.side ? 1 : 0); render(); }, tray() { st.tray = !st.tray; if (!st.tray) st.tool = null; render(); },
@@ -218,7 +221,7 @@ const runLate = () => { const l = late; late = []; l.forEach(f => f()); };
 document.addEventListener('pointerdown', () => { down = true; }, true);
 for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, () => { setTimeout(() => { down = false; runLate(); }, 350); }, true);
 document.addEventListener('click', e => {
-  const b = e.target.closest?.('[data-act]'); down = false; runLate(); if (!b) return;
+  const b = e.target.closest?.('[data-act]'); down = false; runLate(); if (!b || b.matches('.wd') && e.target.matches('input')) return;
   const f = acts[b.dataset.act]; if (f) { e.preventDefault(); f(b); }
 });
 

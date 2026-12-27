@@ -5,4 +5,4 @@ export const CONFIG = {
 };
 // name은 구글 캘린더 이름으로도 쓰입니다. 해가 바뀌어도 같은 기록을 이어 쓰도록 연도는 edition에만 적습니다
 export const APP = { name: '이슈타 플래너', edition: '2027', mark: 'issuuta', sub: '구글 캘린더 스킨', stage: '시험판' };
-export const VERSION = '2.4.0';
+export const VERSION = '2.4.1';
