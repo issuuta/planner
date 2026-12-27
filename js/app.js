@@ -154,8 +154,7 @@ const acts = {
   open(b) { // 달에서 누르면 그 주로, 주에서 누르면 그 날로
     const d = b.dataset.day, week = st.view === 'month'; go(week ? 'week' : 'day', d, true); scrollTo(0, 0);
     if (week && st.mode === 'phone' && d !== weekStart(d, st.first)) app.querySelector(`.wd[data-day="${d}"]`)?.scrollIntoView?.();
-  }, views: () => open(V.menuSheet('보기', [['v-month', '월간'], ['v-week', '주간'], ['v-day', '일간']])),
-  'v-month'() { close(); go('month', st.date); }, 'v-week'() { close(); go('week', st.date); }, 'v-day'() { close(); go('day', st.date); },
+  }, views() { go(V.nextView(st.view), st.date); scrollTo(0, 0); }, // 누를 때마다 월간, 주간, 일간으로 돈다
   'pick-day': b => ask('어느 날을 펼칠까요?', [{ id: 'd', label: '날짜', type: 'date', value: b.dataset.day }], '펼치기', () => { if (!isDate(val('d'))) return err('날짜를 골라 주세요'); const d = val('d'); close(); go('day', d); }),
   side() { st.side = !st.side; pref('side', st.side ? 1 : 0); render(); }, tray() { st.tray = !st.tray; if (!st.tray) st.tool = null; render(); },
   tool(b) {
