@@ -3,7 +3,7 @@ import { APP } from '../config.js';
 import * as S from './store.js';
 import * as O from './org.js';
 import { REST, MEAL, PENS, COLORS, parseTitle, writeTitle, parseRecord, parseLine, writeLine, setLine, addLine, setDiary as putDiary, recordSay, recordTitle, parseSettings, writeSettings } from './syntax.js';
-import { parse, ymd, addDays, addMonths, daysBetween, monthDays, pad } from './dates.js';
+import { parse, ymd, addDays, addMonths, daysBetween, monthDays, pad, WEEK, dow, today } from './dates.js';
 
 export const D0 = 360, D1 = 1800; // 하루는 아침 6시에 시작해 다음 날 아침 6시에 끝난다
 export const at = (day, min) => { const d = parse(day); d.setHours(0, min, 0, 0); return d.getTime(); };
@@ -149,11 +149,24 @@ export function whenOf(b, d) {
   if (!b.at) return ['종일', ''];
   const on = ymd(new Date(b.s)), off = end && ymd(new Date(b.e)); return [b.at, !end ? '' : off === on ? `${end}까지` : end === '00:00' ? '24:00까지' : `다음 날 ${end}까지`];
 }
+// 한 주의 일정을 하나에 한 줄씩. 여러 날 일정도 한 번만 넣는다. on은 왼쪽에 적는 날짜나 기간
+export function agenda(a, z) {
+  const seen = new Set(), out = [];
+  for (let d = a; d <= z; d = addDays(d, 1)) for (const b of events(d)) {
+    if (seen.has(b.key)) continue; seen.add(b.key);
+    const from = addDays(d, -(b.i || 0)), to = addDays(from, (b.n || 1) - 1), y = b.n > 366;
+    out.push({ ...b, from, on: b.n > 1 ? `${dot(from, y)} - ${dot(to, y)}` : `${dot(d)} ${WEEK[dow(d)]}`, at: b.n > 1 ? '' : b.at });
+  }
+  return out.sort((x, y) => x.from < y.from ? -1 : x.from > y.from ? 1 : 0);
+}
 export const undated = () => build().undated;
 // 할 일 상자: 보는 동안(달, 주, 날)의 할 일은 남은 것 먼저 날짜 순서로, 날짜 없는 것은 따로. 다른 날로 넘긴 것은 그날 쪽에만 보인다
 const left = l => [...l.filter(x => x.st !== 'done'), ...l.filter(x => x.st === 'done')];
 export function tasks(a, z) { const out = []; for (let d = a; d <= z; d = addDays(d, 1)) for (const x of of(d, 'todo')) if (todoOf(x).st !== 'moved') out.push({ ...x, on: d }); return left(out); }
-export function someday(a, z) { return left(undated().filter(x => { if (!x.done || !x.doneAt) return x.st !== 'moved'; const d = ymd(new Date(x.doneAt)); return d >= a && d <= z; })); }
+// 날짜 없는 것은 오늘이 든 화면에만. 끝낸 것은 끝낸 그날까지만 보이고, 전체 목록의 '끝낸 일'에는 계속 남는다
+const doneOn = x => x.doneAt.length > 10 ? ymd(new Date(x.doneAt)) : x.doneAt; // 예전 판은 날짜만 적어 두었다
+export function someday(a, z) { const t = today(); return t < a || t > z ? [] : left(undated().filter(x => x.st !== 'moved' && (!x.done || doneOn(x) === t))); }
+export const allUndated = () => left(undated().filter(x => x.st !== 'moved'));
 export const month = (d, type) => { const m = d.slice(0, 7), out = []; for (let i = 1; i <= monthDays(d); i++) out.push(...of(`${m}-${pad(i)}`, type)); return out; };
 export const ddays = from => build().ddays.filter(x => x.day >= from).sort((a, b) => a.day < b.day ? -1 : 1);
 export const habits = d => [...new Set([...settings().habits, ...(build().habits.get(d.slice(0, 7)) || [])])];
@@ -305,7 +318,7 @@ export function search(q) {
   q = q.trim().toLowerCase(); if (!q) return [];
   const out = [], hit = (d, what, t) => t && t.toLowerCase().includes(q) && out.push({ day: d, what, t });
   for (const [d, o] of build()) {
-    hit(d, '한마디', o.say); hit(d, '일기', o.diary);
+    hit(d, '한마디', o.say); hit(d, '데일리', o.diary);
     o.items.forEach(i => hit(d, { todo: '할 일', goal: '목표', memo: '쪽지', month: '이달의 메모', habit: '습관', dday: '디데이' }[i.type], todoOf(i).t));
     o.blocks.forEach(b => b.rs >= D0 && hit(d, clock(b.s), b.t)); o.allday.forEach(b => b.first && hit(d, '종일', b.t)); o.org.forEach(b => b.i || hit(d, O.org.name, b.t));
   }

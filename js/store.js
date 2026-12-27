@@ -71,6 +71,7 @@ export function put(key, patch, typing) { // typing: 한 칸에 이어 쓰는 �
   const r = recs.get(key), before = shot(r); if (!r) return;
   Object.assign(r.f, patch); r.gone = false;
   if (same(before.f, r.f) && !before.gone) return;
+  if (patch.done && !before.f.done) r.doneAt = new Date().toISOString(); // 구글과 맞추기 전에도 언제 끝냈는지 안다
   later(key); log(key, before, shot(r), typing);
 }
 export function del(key) { const r = recs.get(key); if (!r || r.gone) return; const before = shot(r); r.gone = true; r.goneAt = Date.now(); later(key); log(key, before, shot(r)); }

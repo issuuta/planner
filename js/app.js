@@ -171,7 +171,7 @@ function enter(fresh) { const { r } = ctx, n = S.waiting(), first = !G.linked();
 
 // ---- 누르기 ----
 const step = n => st.view === 'month' ? addMonths(st.date, n) : addDays(st.date, n * (st.view === 'week' ? 7 : st.mode === 'spread' ? 2 : 1));
-const lists = { goal: () => M.month(st.date.slice(0, 7) + '-01', 'goal'), month: () => M.month(st.date.slice(0, 7) + '-01', 'month'), undated: () => M.someday(...span()), tasks: () => M.tasks(...span()) };
+const lists = { goal: () => M.month(st.date.slice(0, 7) + '-01', 'goal'), month: () => M.month(st.date.slice(0, 7) + '-01', 'month'), undated: () => M.allUndated(), tasks: () => M.tasks(...span()) };
 const showList = what => open(V.listSheet(what, lists[what](), what === 'tasks' && `${st.view === 'month' ? `${+st.date.slice(5, 7)}월` : '이 주'}의 할 일`, ctx?.kind === 'list' && ctx.what === what && dlg.querySelector('.fold')?.open), { kind: 'list', what });
 const URLS = /https?:\/\/[^\s<]+[^\s<.,)]/;
 const acts = {
@@ -194,6 +194,7 @@ const acts = {
   'memo-all': b => open(V.memoSheet(b.dataset.day)),
   'memo-new'(b) { const d = b.dataset.day; ask('쪽지 붙이기', [{ id: 'm', label: '메모나 링크 주소', area: 3, value: '' }], '붙이기', () => { if (!val('m')) return err('내용을 적어 주세요'); M.addMark(d, 'memo', val('m')); close(); }); },
   all: b => showList(b.dataset.what),
+  'week-events': () => open(V.agendaSheet(M.agenda(...span())), { kind: 'agenda' }),
   'list-add'(b) { const w = b.dataset.what; if (w === 'tasks') { const [a] = span(), d = shows(today()) ? today() : a; return eventForm({ kind: 'todo', day: d, all: true, from: d, to: d, k: 0, t: '' }); } ask('더하기', [{ id: 'm', label: '내용', value: '' }], '더하기', () => { if (!val('m')) return err('내용을 적어 주세요'); w === 'undated' ? M.addTodo('', val('m')) : M.addMark(st.date.slice(0, 7) + '-01', w, val('m')); showList(w); }); },
   undo() { if (S.undo()) toast('되돌렸어요'); }, redo() { if (S.redo()) toast('다시 했어요'); },
   // 북마크는 브라우저가 단추로 넣지 못하게 막아 방법을 알려 준다. 안드로이드는 설치 창을 띄울 수 있으면 띄운다

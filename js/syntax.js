@@ -4,7 +4,7 @@
 //   할 일: △ [노랑] 초안 4장         조금 함      → [분홍] 선물 고르기   다른 날로 옮김
 //   설명:  # 이번 달 목표   x# 이룬 목표   @물 2L   > 쪽지   >> 이달의 메모   ! 디데이
 //          펜: 파랑   도장: DAY OFF   - 할 일   x 한 일
-//   표시가 없는 줄과 --- 아래의 글은 일기. 모르는 표시는 그대로 일기 글로 둔다.
+//   표시가 없는 줄과 --- 아래의 글은 데일리. 모르는 표시는 그대로 데일리 글로 둔다.
 export const COLORS = [
   { k: 1, name: '민트', hex: '#A6DBD0', g: '2', cat: '집중', alt: ['민트색', '연두', '초록', 'mint', 'green'] },
   { k: 2, name: '살구', hex: '#EEB994', g: '6', cat: '미팅', alt: ['살구색', '주황', '주황색', 'peach', 'orange'] },
@@ -148,7 +148,7 @@ export function mergeText(base, mine, theirs) {
   }
   return { text: out.join('\n'), both };
 }
-// 하루 기록은 표시가 있는 윗부분과 --- 아래 일기를 따로 합친다
+// 하루 기록은 표시가 있는 윗부분과 --- 아래 데일리를 따로 합친다
 export function mergeRecord(base, mine, theirs) {
   if (mine === theirs || theirs === base) return { text: mine, both: false };
   if (mine === base) return { text: theirs, both: false };

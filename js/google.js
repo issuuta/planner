@@ -277,7 +277,7 @@ async function syncTasks() {
     const f = readTask(t);
     if (!r) { r = [...S.recs.values()].find(x => x.tried && !x.b && !x.gone && x.f.title === f.title && x.f.due === f.due); if (r) { r.gid = t.id; r.b = { ...r.f }; index.set('task' + t.id, r.key); } } // 보내다 끊긴 할 일이 두 번 생기지 않게 한다
     if (!r) { if (!f.title) return; r = { key: 't' + S.uid(), src: 'task', gid: t.id, f: { ...f }, b: f }; S.recs.set(r.key, r); index.set('task' + t.id, r.key); } else mergeFields(r, f);
-    Object.assign(r, { etag: t.etag, list, pos: t.position, link: t.webViewLink || '', doneAt: (t.completed || '').slice(0, 10) }); S.later(r.key); n++;
+    Object.assign(r, { etag: t.etag, list, pos: t.position, link: t.webViewLink || '', doneAt: t.completed || r.f.done && r.doneAt || '' }); S.later(r.key); n++;
   });
   for (const r of [...S.recs.values()]) if (r.src === 'task' && r.list && !lists.includes(r.list)) n += lost(r.key);
   for (const r of [...S.recs.values()]) {
@@ -290,7 +290,7 @@ async function syncTasks() {
       if (!r.b || sent.due !== r.b.due) o.due = sent.due ? sent.due + 'T00:00:00.000Z' : null;
       if (!r.b) r.tried = true;
       const t = r.b ? await api(`${url}/${r.gid}`, 'PATCH', o) : await api(url, 'POST', o);
-      delete r.tried; r.b = sent; r.gid = t.id; r.etag = t.etag; r.list ||= lists[0]; r.pos = t.position; index.set('task' + t.id, r.key);
+      delete r.tried; r.b = sent; r.gid = t.id; r.etag = t.etag; r.list ||= lists[0]; r.pos = t.position; if (sent.done && t.completed) r.doneAt = t.completed; index.set('task' + t.id, r.key);
     } catch (e) {
       if (e.code === 404 || e.code === 410) { if (r.gone) S.recs.delete(r.key); else lost(r.key); }
       else if (e.code === 400) { bad++; continue; } else throw e;
