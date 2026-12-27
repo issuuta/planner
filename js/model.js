@@ -20,9 +20,10 @@ export function saveSettings(patch) {
 }
 
 // ---- 모으기 ----
+const DISH = /^(아침|점심|저녁|야식|식사)$/, hhmm = ms => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const LONG = 400; // 여러 날 일정은 이만큼까지 날마다 보여 준다
 let iv = -1, map = null;
-const blank = () => ({ record: null, say: '', diary: '', items: [], blocks: [], allday: [], holiday: '', pen: '', stamps: [] });
+const blank = () => ({ record: null, say: '', diary: '', items: [], blocks: [], allday: [], timed: [], holiday: '', pen: '', stamps: [] });
 function build() {
   if (iv === S.rev()) return map;
   map = new Map(); map.undated = []; map.ddays = []; map.bars = []; map.habits = new Map(); iv = S.rev();
@@ -67,7 +68,8 @@ function build() {
     }
     let d = homeDay(f.s);
     const auto = p.tag && (!p.t || p.t === catName(p.k)), first = d, meal = p.tag && p.k === MEAL, long = f.e - f.s >= 864e5; // 하루를 넘게 이어지는 일정은 달과 주에서 막대로 잇는다
-    if (long) map.bars.push({ key: r.key, t: p.t || (p.tag ? catName(p.k) : '(제목 없음)'), k: p.k, ro, from: ymd(new Date(f.s)), to: ymd(new Date(f.e - 1)) });
+    if (!long && !auto && !(meal && DISH.test(p.t))) day(ymd(new Date(f.s))).timed.push({ key: r.key, t: p.t || '(제목 없음)', k: p.k, ro, s: f.s, at: hhmm(f.s) });
+    if (long) map.bars.push({ timed: 1, s: f.s, key: r.key, t: p.t || (p.tag ? catName(p.k) : '(제목 없음)'), k: p.k, ro, from: ymd(new Date(f.s)), to: ymd(new Date(f.e - 1)) });
     for (let n = 0; n < LONG; n++, d = addDays(d, 1)) {
       const s = minute(d, f.s), e = Math.max(minute(d, f.e), s + 5);
       if (e <= D0) break;
@@ -76,7 +78,7 @@ function build() {
     }
   }
   for (const o of map.values()) {
-    o.blocks.sort((a, b) => a.s - b.s || b.e - a.e);
+    o.blocks.sort((a, b) => a.s - b.s || b.e - a.e); o.timed.sort((a, b) => a.s - b.s);
     o.items.sort((a, b) => a.type === 'todo' && b.type === 'todo' && a.line === 'task' && b.line === 'task' ? (a.pos < b.pos ? -1 : 1) : 0);
   }
   map.undated.sort((a, b) => a.pos < b.pos ? -1 : 1);
@@ -98,6 +100,12 @@ export function bars(from, len, lanes) {
     list.push({ ...b, at: a, len: z - a + 1, lane: l, open: b.from >= from, shut: b.to <= to });
   }
   return { list, top, over };
+}
+// 달력 목록에 적는 그날의 일정: 종일, 여러 날, 그다음 시작 시간 순서. 이름 없이 칠한 칸과 끼니는 시간표에만 둔다.
+// 하루 한 쪽은 새벽 6시부터라 새벽 일정이 앞날 쪽에 적히지만, 목록에서는 달력의 날짜를 따른다
+export function events(d) {
+  const o = day(d), long = build().bars.filter(b => b.timed && b.from <= d && d <= b.to).map(b => { const i = daysBetween(b.from, d); return { ...b, i, n: daysBetween(b.from, b.to) + 1, at: i ? '' : hhmm(b.s) }; });
+  return [...o.allday, ...long, ...o.timed];
 }
 export const undated = () => build().undated;
 export const month = (d, type) => { const m = d.slice(0, 7), out = []; for (let i = 1; i <= monthDays(d); i++) out.push(...of(`${m}-${pad(i)}`, type)); return out; };
