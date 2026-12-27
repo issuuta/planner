@@ -85,8 +85,8 @@ function build() {
     if (!ro && hide) continue;
     let d = homeDay(f.s);
     const auto = p.tag && (!p.t || p.t === catName(p.k)), first = d, meal = p.tag && p.k === MEAL, long = f.e - f.s >= 864e5; // 하루를 넘게 이어지는 일정은 달과 주에서 막대로 잇는다
-    if (!long && !auto && !(meal && DISH.test(p.t))) day(ymd(new Date(f.s))).timed.push({ key: r.key, t: p.t || '(제목 없음)', k: p.k, ro, s: f.s, at: hhmm(f.s) });
-    if (long) map.bars.push({ timed: 1, s: f.s, key: r.key, t: p.t || (p.tag ? catName(p.k) : '(제목 없음)'), k: p.k, ro, from: ymd(new Date(f.s)), to: ymd(new Date(f.e - 1)) });
+    if (!long && !auto && !(meal && DISH.test(p.t))) day(ymd(new Date(f.s))).timed.push({ key: r.key, t: p.t || '(제목 없음)', k: p.k, ro, s: f.s, e: f.e, at: hhmm(f.s) });
+    if (long) map.bars.push({ timed: 1, s: f.s, e: f.e, key: r.key, t: p.t || (p.tag ? catName(p.k) : '(제목 없음)'), k: p.k, ro, from: ymd(new Date(f.s)), to: ymd(new Date(f.e - 1)) });
     for (let n = 0; n < LONG; n++, d = addDays(d, 1)) {
       const s = minute(d, f.s), e = Math.max(minute(d, f.e), s + 5);
       if (e <= D0) break;
@@ -97,7 +97,7 @@ function build() {
   const mine = new Set([...S.recs.values()].filter(r => !hide && !r.gone && r.src === 'cal').map(r => r.f.title + '|' + r.f.s + '|' + r.f.e));
   if (!off.has('org')) for (const e of O.events()) { // 브랜드의 공개 일정. 내 일정으로 담은 것은 내 것만 보인다
     if (mine.has(e.t + '|' + e.s + '|' + e.e)) continue;
-    const all = typeof e.s === 'string', from = all ? e.s : ymd(new Date(e.s)), n = Math.max(1, all ? daysBetween(e.s, e.e) : daysBetween(from, ymd(new Date(e.e - 1))) + 1), b = { key: 'org' + e.id, t: e.t || '(제목 없음)', k: 0, ro: true, org: 1, n };
+    const all = typeof e.s === 'string', from = all ? e.s : ymd(new Date(e.s)), n = Math.max(1, all ? daysBetween(e.s, e.e) : e.e - e.s >= 864e5 ? daysBetween(from, ymd(new Date(e.e - 1))) + 1 : 1), b = { key: 'org' + e.id, t: e.t || '(제목 없음)', k: 0, ro: true, org: 1, n, ...(!all && { s: e.s, e: e.e }) };
     for (let i = 0; i < Math.min(LONG, n); i++) day(addDays(from, i)).org.push({ ...b, i, at: all || i ? '' : hhmm(e.s) });
     if (n > 1) map.bars.push({ ...b, from, to: addDays(from, n - 1) });
   }
@@ -137,6 +137,17 @@ export function bars(from, len, lanes, see) {
 export function events(d) {
   const o = day(d), long = build().bars.filter(b => b.timed && b.from <= d && d <= b.to).map(b => { const i = daysBetween(b.from, d); return { ...b, i, n: daysBetween(b.from, b.to) + 1, at: i ? '' : hhmm(b.s) }; });
   return [...o.allday, ...long, ...o.timed, ...o.org];
+}
+// 목록 한 줄의 때. [왼쪽 칸, 제목 오른쪽]. 몇째 날인지(2/17)는 날짜로 읽히므로 실제 기간을 적는다
+const dot = (d, y) => `${y ? d.slice(2, 4) + '.' : ''}${+d.slice(5, 7)}.${+d.slice(8)}`;
+export function whenOf(b, d) {
+  const end = b.e > b.s ? hhmm(b.e) : '', from = addDays(d, -(b.i || 0)), to = addDays(from, (b.n || 1) - 1);
+  if (b.n > 1) {
+    const y = b.n > 366, range = `${dot(from, y)} - ${dot(to, y)}`, mid = end === '00:00' ? '24:00' : end; // 자정에 끝나면 그 전날 밤 12시로 적는다
+    return !end ? ['기간', range] : !b.i ? [b.at, `${dot(to, y)} ${mid}까지`] : b.i === b.n - 1 ? ['기간', `${mid}까지`] : ['기간', range];
+  }
+  if (!b.at) return ['종일', ''];
+  const on = ymd(new Date(b.s)), off = end && ymd(new Date(b.e)); return [b.at, !end ? '' : off === on ? `${end}까지` : end === '00:00' ? '24:00까지' : `다음 날 ${end}까지`];
 }
 export const undated = () => build().undated;
 // 할 일 상자: 보는 동안(달, 주, 날)의 할 일은 남은 것 먼저 날짜 순서로, 날짜 없는 것은 따로. 다른 날로 넘긴 것은 그날 쪽에만 보인다
