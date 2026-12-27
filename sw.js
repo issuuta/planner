@@ -1,5 +1,5 @@
 // 인터넷이 없어도 열리도록 앱 파일과 글꼴만 담아 둔다. 구글과 주고받는 기록은 담지 않는다.
-const V = 'planner-2.2.2', SHELL = ['./', 'index.html', 'config.js', 'css/app.css', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', ...['app', 'dates', 'google', 'model', 'store', 'syntax', 'views'].map(f => `js/${f}.js`)];
+const V = 'planner-2.2.3', SHELL = ['./', 'index.html', 'config.js', 'css/app.css', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', ...['app', 'dates', 'google', 'model', 'store', 'syntax', 'views'].map(f => `js/${f}.js`)];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('planner-') && x !== V && x !== 'planner-fonts').map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
