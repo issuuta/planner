@@ -70,7 +70,7 @@ function toast(t, undo) {
 const LOCKED = '다른 캘린더의 일정이라 구글 캘린더에서 고쳐 주세요';
 
 // ---- 창 ----
-function open(html, c) { ctx = c || null; dlg.classList.remove('x'); dlg.innerHTML = html; if (!dlg.open) dlg.showModal(); }
+function open(html, c) { ctx = c || null; dlg.classList.remove('x'); dlg.innerHTML = html; if (!dlg.open) dlg.showModal(); if (document.activeElement?.matches('header .tb')) dlg.querySelector('h2')?.focus(); }
 const close = () => { if (dlg.open) dlg.close(); };
 dlg.addEventListener('close', () => { ctx = null; dlg.innerHTML = ''; if (stale) render(); });
 dlg.addEventListener('click', e => { if (e.target === dlg) close(); });
