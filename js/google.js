@@ -7,10 +7,11 @@ import { RECORD, recordSay, htmlToText, textToDesc, mergeRecord, mergeTitle, par
 import { parse, ymd, addDays, addMonths, today } from './dates.js';
 
 const A = 'https://www.googleapis.com/auth/';
-const SCOPE = { own: A + 'calendar.app.created', list: A + 'calendar.calendarlist.readonly', read: A + 'calendar.events.readonly', tasks: A + 'tasks' };
+const SCOPE = { own: A + 'calendar.app.created', list: A + 'calendar.calendarlist.readonly', edit: A + 'calendar.events', tasks: A + 'tasks' };
+const VIEW = A + 'calendar.events.readonly'; // 2.8까지 받던 권한. 수정을 새로 허용하지 않은 사람은 이것으로 보기만 한다
 const TK = 'planner-token', NAME = APP.name, ABOUT = `${NAME}의 기록이 담기는 캘린더`;
 
-export const status = { state: 'off', msg: '', at: 0, both: 0 }; // off, ok, busy, wait(다시 연결), offline, error
+export const status = { state: 'off', msg: '', at: 0, both: 0, clash: 0, denied: 0, missing: 0, norevive: 0 }; // off, ok, busy, wait(다시 연결), offline, error
 let token = null, tell = () => {};
 export const watch = fn => { tell = fn; };
 const say = (state, msg = '') => { status.state = state; status.msg = msg; tell(status); };
@@ -44,12 +45,12 @@ export async function connect({ again, partial } = {}) { // 구글 창은 사용
     }).requestAccessToken(again ? { prompt: 'consent', login_hint: S.meta.account || tried } : linked() ? { prompt: '', login_hint: S.meta.account } : { prompt: 'select_account' });
   });
   token = { v: r.access_token, until: Date.now() + r.expires_in * 1000, scope: r.scope };
-  const miss = Object.keys(SCOPE).filter(k => !has(SCOPE[k]));
+  const miss = Object.keys(SCOPE).filter(k => !has(SCOPE[k])), view = has(SCOPE.edit) || has(VIEW);
   if (miss.includes('own') || miss.includes('list')) { token = null; if (linked()) say('wait'); throw Object.assign(new Error('scope'), { miss }); }
   const email = (await listCalendars()).find(c => c.primary)?.id || '';
   tried = email;
-  const other = !!S.meta.last && S.meta.last !== email, got = { email, miss, other };
-  if (!partial && miss.some(k => !linked() || other || (k === 'tasks' ? S.meta.tasksOn : S.meta.readOn))) return { ...got, ask: 'miss' };
+  const other = !!S.meta.last && S.meta.last !== email, got = { email, miss, other, view };
+  if (!partial && miss.some(k => !linked() || other || (k === 'tasks' ? S.meta.tasksOn : S.meta.readOn && !view))) return { ...got, ask: 'miss' };
   if (other) return { ...got, ask: 'other' };
   accept(email); return got;
 }
@@ -59,7 +60,7 @@ export async function accept(email, fresh) { // 다른 계정으로 바꾸면: f
     for (const [k, r] of [...S.recs]) if (r.src === 'main' || r.gone) { S.recs.delete(k); S.later(k); } else { r.b = null; r.gid = null; delete r.etag; delete r.list; S.later(k); }
     delete S.meta.cal; delete S.meta.since; delete S.meta.lists; delete S.meta.tasksAt;
   }
-  S.meta.account = S.meta.last = email; S.meta.tasksOn = has(SCOPE.tasks); S.meta.readOn = has(SCOPE.read); S.saveMeta();
+  S.meta.account = S.meta.last = email; S.meta.tasksOn = has(SCOPE.tasks); S.meta.writeOn = has(SCOPE.edit); S.meta.readOn = S.meta.writeOn || has(VIEW); S.saveMeta();
   try { sessionStorage.setItem(TK, JSON.stringify(token)); } catch (_) {}
   say('ok'); return sync(true);
 }
@@ -76,7 +77,7 @@ async function api(url, method = 'GET', body, headers) {
   try { r = await fetch(url, { method, headers: { Authorization: 'Bearer ' + token.v, ...(body && { 'Content-Type': 'application/json' }), ...headers }, ...(body && { body: JSON.stringify(body) }) }); }
   catch (_) { throw new Error('offline'); }
   if (r.status === 401) { token = null; try { sessionStorage.removeItem(TK); } catch (_) {} }
-  if (!r.ok) throw Object.assign(new Error('http ' + r.status), { code: r.status });
+  if (!r.ok) { let why = ''; if (r.status === 403) try { why = (await r.json()).error?.errors?.[0]?.reason || ''; } catch (_) {} throw Object.assign(new Error('http ' + r.status), { code: r.status, busy: /limit|quota/i.test(why) }); }
   return r.status === 204 ? null : r.json();
 }
 let last = '';
@@ -116,6 +117,20 @@ function mergeFields(r, theirs) { // 구글에서 온 내용과 이 기기에서
   }
   r.f = n; r.b = theirs;
 }
+// 다른 캘린더는 함께 쓰는 사람이 있을 수 있어 글을 섞지 않는다. 같은 칸을 양쪽에서 고쳤으면 구글의 것을 두고 알린다
+function mergeMain(r, theirs) {
+  const n = { ...theirs }; for (const l of [['title'], ['desc'], ['s', 'e']]) {
+    if (l.every(k => r.f[k] === r.b[k] || r.f[k] === theirs[k])) continue;
+    if (l.every(k => theirs[k] === r.b[k])) for (const k of l) n[k] = r.f[k]; else status.clash++;
+  }
+  r.f = n; r.b = theirs;
+}
+// 고쳐도 되는 일정인지, 고칠 때 알려 줄 것. 이름이나 주소 같은 남의 정보는 두지 않는다
+const facts = ev => ({
+  lock: ev.locked || ev.eventType && ev.eventType !== 'default' ? 'type' : ev.organizer && !ev.organizer.self ? 'invite' : '',
+  guests: (ev.attendees || []).filter(a => !a.self && !a.resource).length, other: !!ev.creator && !ev.creator.self && ev.creator.email !== S.meta.account,
+  rich: /<[a-z]/i.test((ev.description || '').replace(/<br\s*\/?>/gi, '')), tz: [ev.start.timeZone || '', ev.end.timeZone || ''],
+});
 let index = null; // 구글 번호 -> 이 기기 번호
 const tag = (src, gid, cal) => src + (src === 'main' ? cal : '') + gid; // 같은 일정이 두 캘린더에 있으면 번호가 같다
 const find = (src, gid, cal) => index.get(tag(src, gid, cal));
@@ -124,15 +139,15 @@ function take(src, ev, extra) {
   const key = find(src, ev.id, extra?.cal);
   if (ev.status === 'cancelled' || !ev.start || !ev.end) return key ? lost(key) : 0;
   let r = S.recs.get(key);
-  if (r && r.etag === ev.etag) return 0;
+  if (r && r.etag === ev.etag && (src !== 'main' || 'lock' in r)) return 0;
   const f = read(ev);
   if (!r) { r = { key: src === 'cal' ? S.uid() : 'm' + S.uid(), src, gid: ev.id, f: { ...f }, b: f }; S.recs.set(r.key, r); index.set(tag(src, ev.id, extra?.cal), r.key); }
-  else mergeFields(r, f);
-  Object.assign(r, { etag: ev.etag, color: ev.colorId || '', repeat: !!ev.recurringEventId, link: ev.htmlLink || '', ...extra });
+  else src === 'main' ? mergeMain(r, f) : mergeFields(r, f);
+  Object.assign(r, { ...(src === 'main' && facts(ev)), etag: ev.etag, color: ev.colorId || '', repeat: !!ev.recurringEventId, link: ev.htmlLink || '', ...extra });
   S.later(r.key); return 1;
 }
 function lost(key) { // 구글에서 지워졌다. 이 기기에서 그 뒤로 고친 것이 있으면 새 일정으로 살린다
-  const r = S.recs.get(key); if (!r) return 0;
+  const r = S.recs.get(key); if (!r) return 0; if (r.src === 'main' && !r.gone && S.dirty(r)) status.missing++;
   index.delete(tag(r.src, r.gid, r.cal));
   if (r.src !== 'main' && !r.gone && S.dirty(r)) { r.b = null; r.gid = null; delete r.etag; } else S.recs.delete(key);
   S.later(key); return 1;
@@ -217,6 +232,38 @@ async function pushEvents(id) {
   }
 }
 
+// 다른 캘린더의 일정: 고친 칸만 보내고 장소, 참석자, 화상 회의, 알림은 건드리지 않는다. 참석자에게 알림을 보내지 않는다
+let rush = false;
+const HOLD = 7e3, QUIET = '?sendUpdates=none';
+function mainBody(f, b, tz) {
+  const o = {}, turn = typeof f.s !== typeof b.s, at = (v, z) => typeof v === 'string' ? { date: v, dateTime: null, timeZone: null } : { dateTime: new Date(v).toISOString(), ...(z || turn ? { timeZone: z || zone() } : {}), ...(turn && { date: null }) };
+  if (f.title !== b.title) o.summary = f.title; if (f.desc !== b.desc) o.description = textToDesc(f.desc);
+  if (turn || f.s !== b.s) o.start = at(f.s, tz?.[0]); if (turn || f.e !== b.e) o.end = at(f.e, tz?.[1]);
+  return o;
+}
+async function pushMain() {
+  for (const r of [...S.recs.values()]) {
+    if (r.src !== 'main' || !S.dirty(r)) { if (r.src === 'main' && r.gone) { S.recs.delete(r.key); S.later(r.key); } continue; }
+    if (r.gone && !rush) { const left = HOLD - (Date.now() - (r.goneAt || 0)); if (left > 0) { soon(left + 50); continue; } } // 지운 뒤 되돌릴 틈을 둔다
+    const url = `${cals(r.cal)}/events/${encodeURIComponent(r.gid)}`, sent = { ...r.f }, tidy = () => { index.delete(tag('main', r.gid, r.cal)); S.recs.delete(r.key); };
+    try {
+      if (r.gone) { await api(url + QUIET, 'DELETE', null, r.etag && { 'If-Match': r.etag }); S.dead.set(r.key, { ...r, gone: false }); tidy(); }
+      else {
+        const ev = await api(url + QUIET, 'PATCH', r.revive ? { status: 'confirmed' } : mainBody(sent, r.b, r.tz), !r.revive && r.etag && { 'If-Match': r.etag });
+        if (r.revive) { delete r.revive; S.dead.delete(r.key); r.b = read(ev); index.set(tag('main', r.gid, r.cal), r.key); if (S.dirty(r)) again = true; } else r.b = sent;
+        r.etag = ev.etag;
+      }
+    } catch (e) {
+      if (e.code === 412) { // 그 사이 누가 고쳤다. 지우려던 것이면 지우지 않고 바뀐 것을 보여 준다
+        const ev = await api(url); if (r.gone) { r.gone = false; r.f = { ...r.b }; status.clash++; } r.etag = ''; take('main', ev, { cal: r.cal }); again = true;
+      } else if (e.code === 404 || e.code === 410) { if (r.revive) status.norevive++; else if (!r.gone) status.missing++; tidy(); }
+      else if ((e.code === 403 && !e.busy) || e.code === 400) { if (r.revive) { status.norevive++; tidy(); } else { r.f = { ...r.b }; r.gone = false; status.denied++; } again = true; }
+      else throw e;
+    }
+    S.later(r.key);
+  }
+}
+
 // ---- 할 일 ----
 const T = 'https://tasks.googleapis.com/tasks/v1/';
 const readTask = t => ({ title: t.title || '', notes: t.notes || '', due: (t.due || '').slice(0, 10), done: t.status === 'completed' });
@@ -265,7 +312,7 @@ function named(list) { // 이름으로 고른 것을 기억한다. 이름이 겹
   const title = c => (c.primary ? '기본 캘린더' : c.summaryOverride || c.summary || '이름 없는 캘린더').replace(/\s+/g, ' ').trim(), all = [M.OWN, M.TASK, O.org?.name, ...list.map(title)], rank = c => c.primary ? 0 : c.id.includes('#holiday@') ? 2 : c.selected ? 1 : 3;
   return [...list].sort((a, b) => rank(a) - rank(b) || (a.id < b.id ? -1 : 1)).map(c => {
     const name = title(c), key = all.filter(x => x === name).length > 1 ? `${name} (${short(c.id)})` : name;
-    return { id: c.id, key, name, base: !!c.selected, ...(c.id.includes('#holiday@') && { holiday: 1 }) };
+    return { id: c.id, key, name, base: !!c.selected, write: /^(owner|writer)$/.test(c.accessRole) && !c.id.includes('#holiday@'), ...(c.primary && { mine: 1 }), ...(c.id.includes('#holiday@') && { holiday: 1 }) };
   });
 }
 // 구글에서 꺼 둔 캘린더를 켰을 때: 다음 맞추기를 기다리지 않고 그 캘린더만 받아 온다. 받았거나 이미 있으면 true
@@ -288,7 +335,7 @@ export async function sync(all) {
   wantAll ||= !!all;
   if (running) { again = true; return; }
   if (!alive()) return say('wait');
-  running = true; clearTimeout(timer); status.both = 0; say('busy');
+  running = true; clearTimeout(timer); for (const k of ['both', 'clash', 'denied', 'missing', 'norevive']) status[k] = 0; say('busy');
   let turns = 0;
   try {
     do {
@@ -303,18 +350,18 @@ export async function sync(all) {
       const end = to > far ? to : far;
       try { n += full ? await pull('cal', cal, from, end) : await pullNew(cal, from, end); } catch (e) { if (e.code !== 410) throw e; delete S.meta.since; again = true; continue; }
       if (last) S.meta.since = last;
-      await pushEvents(cal);
+      await pushEvents(cal); await pushMain();
       if (S.meta.tasksOn) n += await syncTasks();
       if (full && S.meta.readOn) {
         S.meta.cals = named(others.filter(c => c.id !== cal && c.id !== O.org?.id && !c.deleted && c.accessRole !== 'freeBusyReader'));
         const show = S.meta.cals.filter(c => c.base || M.calOn(c)); // 플래너에서 끈 것도 구글에서 보이게 둔 것이면 받아 두어, 다시 켜면 바로 보인다
         for (const c of show) try { n += await pull('main', c.id, from, to, { cal: c.id }); } catch (e) { if (e.code !== 403 && e.code !== 404) throw e; }
-        for (const r of [...S.recs.values()]) if (r.src === 'main' && !show.some(c => c.id === r.cal)) { S.recs.delete(r.key); S.later(r.key); n++; }
+        for (const r of [...S.recs.values()]) if (r.src === 'main' && !S.dirty(r) && !show.some(c => c.id === r.cal)) { S.recs.delete(r.key); S.later(r.key); n++; }
         holidays();
       }
       if (full && S.meta.readOn && M.calShown('org') && O.due(36e5)) n += await pullOrg();
       if (full) wide = Date.now();
-      if (n || status.both || again) S.emit('merge');
+      if (n || status.both || status.denied || status.missing || again) S.emit('merge');
     } while (again && ++turns < 4);
     status.at = Date.now(); wait = 0; S.saveMeta(); await S.flush();
     bad ? say('error', 'bad') : say('ok');
@@ -327,12 +374,12 @@ export async function sync(all) {
   } finally { running = false; }
 }
 const idle = async () => { for (let i = 0; i < 300 && running; i++) await new Promise(r => setTimeout(r, 100)); };
-export async function sendAll() { await idle(); if (alive() && S.waiting()) await sync(true); } // 연결을 끊기 전에 못 보낸 것을 보내 본다
+export async function sendAll() { await idle(); if (alive() && S.waiting()) { rush = true; try { await sync(true); } finally { rush = false; } } } // 연결을 끊기 전에 못 보낸 것을 보내 본다
 // 공용 컴퓨터를 떠날 때: 다 보낸 것을 확인한 뒤에만 이 기기에서 지운다. 못 보낸 것이 있으면 그 수(모르면 -1)를 돌려주고 그대로 둔다.
 // 구글 쪽 허용은 거두지 않는다. 거두면 본인의 다른 기기 연결까지 끊긴다.
 export async function leave() {
   await idle();
-  await sync(true); if (S.waiting() || status.state !== 'ok') return S.waiting() || -1;
+  rush = true; try { await sync(true); } finally { rush = false; } if (S.waiting() || status.state !== 'ok') return S.waiting() || -1;
   token = null; try { sessionStorage.removeItem(TK); } catch (_) {}
   clearTimeout(timer); await S.wipe(); say('off'); return 0;
 }

@@ -68,7 +68,7 @@ S.onChange(why => {
   render();
 });
 let seenBoth = 0;
-G.watch(s => { if (closed !== V.gated()) { if (closed) { gate.note = ''; gate.again = false; scrollTo(0, 0); } render(); } bar(); if (s.state === 'ok' && s.both && s.at !== seenBoth) { seenBoth = s.at; toast('두 곳에서 함께 고친 글이 있어 둘 다 남겼어요'); } if (dlg.open && ctx?.kind === 'settings' && s.state !== 'busy') settings(); });
+G.watch(s => { if (closed !== V.gated()) { if (closed) { gate.note = ''; gate.again = false; scrollTo(0, 0); } render(); } bar(); const news = s.clash ? '그 사이 구글에서 바뀐 일정이라 저장하지 않았어요. 다시 확인해 주세요' : s.denied ? '구글이 허용하지 않아 원래 일정으로 되돌렸어요' : s.missing ? '그 사이 구글에서 지워진 일정이에요' : s.norevive ? '되살리지 못했어요. 구글 캘린더 휴지통에서 되살려 주세요' : s.both ? '두 곳에서 함께 고친 글이 있어 둘 다 남겼어요' : ''; if (s.state === 'ok' && news && s.at !== seenBoth) { seenBoth = s.at; toast(news); } if (dlg.open && ctx?.kind === 'settings' && s.state !== 'busy') settings(); });
 
 let tt = 0;
 function toast(t, undo) {
@@ -112,7 +112,8 @@ const newBlock = (d, s, e) => { const a = M.at(d, s), z = M.at(d, e); eventForm(
 function openEvent(key) {
   if (key.startsWith('org')) { const e = O.find(key); if (e) open(V.orgSheet(e), { e }); return; }
   const r = S.recs.get(key); if (!r || r.gone) return;
-  const f = r.f, p = M.titleOf(r), all = typeof f.s === 'string', base = { key, k: p.k, t: p.t, auto: p.auto, ro: r.src === 'main', repeat: !!r.repeat, desc: f.desc, link: r.link };
+  const f = r.f, p = M.titleOf(r), all = typeof f.s === 'string', base = { key, k: p.k, t: p.t, auto: p.auto, repeat: !!r.repeat, desc: f.desc, link: r.link };
+  if (r.src === 'main') { const lock = M.lockOf(r); Object.assign(base, { ro: !!lock, lock, mine: !!M.calOf(r)?.mine, cal: (n => !n || /캘린더$/.test(n) ? n : n + ' 캘린더')(M.calOf(r)?.name || '') }, !lock && { main: true, k: 0, auto: false, t: f.title.trim(), guests: r.guests, other: r.other, rich: r.rich }); }
   eventForm(all ? { ...base, all, from: f.s, to: f.e > f.s ? addDays(f.e, -1) : f.s } : { ...base, from: ymd(new Date(f.s)), to: ymd(new Date(f.e)), s: hhmm(f.s), e: hhmm(f.e) });
 }
 // 지금 펼쳐 둔 첫날과 마지막 날
@@ -122,7 +123,7 @@ function eventForm(b) {
   open(V.entrySheet(b), { b, ok() {
     if (ctx.b.kind === 'todo') return keepTodo();
     const all = dlg.querySelector('#b-all').checked, from = val('b-ds'), k = ctx.b.k, t = val('b-t') || (k ? M.catName(k) : '') || (b.key && !b.k ? b.t : ''); let to = val('b-de');
-    if (!t) return err('이름을 적거나 색을 골라 주세요');
+    if (!t && !ctx.b.main) return err('이름을 적거나 색을 골라 주세요');
     if (!isDate(from) || !isDate(to)) return err('시작과 끝 날짜를 골라 주세요');
     if (to < from) return err('끝나는 날이 시작하는 날보다 빨라요');
     let s = from, e = addDays(to, 1);
@@ -132,6 +133,7 @@ function eventForm(b) {
       if (e <= s && to === from) e = on(addDays(to, 1), val('b-e')); // 밤 11시부터 1시까지처럼 적으면 다음 날 끝나는 것으로 본다
       if (e <= s) return err('끝이 시작보다 빨라요');
     }
+    if (ctx.b.main) { if (!M.saveMain(b.key, { s, e, t, desc: dlg.querySelector('#b-d')?.value.trim() })) return err('지금은 이 일정을 고칠 수 없어요. 구글 캘린더에서 고쳐 주세요.'); close(); toast(`${b.cal}의 일정을 고쳤어요`, true); if (!shows(from, to)) go(st.view, from); return; }
     M.saveEvent(b.key, { s, e, k, t, desc: dlg.querySelector('#b-d').value });
     close(); if (!shows(from, to)) go(st.view, from);
   } });
@@ -158,7 +160,7 @@ async function connect(o = {}) {
     const r = await G.connect({ again: gate.again, ...o }); gate.again = false;
     if (r.ask === 'miss') return open(V.missSheet(r), { r });
     if (r.ask === 'other') return whose(r);
-    joined(n, first); if (dlg.open) V.gated() || first ? close() : settings();
+    joined(n, first); if (o.again && !first && S.meta.readOn && !S.meta.writeOn) toast('수정은 허용하지 않아서 지금처럼 보기만 해요'); if (dlg.open) V.gated() || first ? close() : settings();
   } catch (e) {
     if (e.message === 'scope') { gate.again = true; return tell(`${V.permNames(e.miss.filter(k => k === 'own' || k === 'list'))} 권한이 빠져서 ${first ? '플래너를 열 수 없어요' : '저장할 수 없어요'}. 다시 눌러 그 칸을 체크해 주세요.`); }
     if (gate.again) gate.again = first; tell(problems[e.message] || '구글과 연결하지 못했어요. 잠시 뒤 다시 눌러 주세요.');
@@ -238,6 +240,9 @@ const acts = {
   'time-new'(b) { const n = new Date(), h = b.dataset.day === today() ? Math.min(23, Math.max(6, n.getHours())) : 9; newBlock(b.dataset.day, h * 60, h * 60 + 60); },
   'event-new'(b) { const t = today(), d = b?.dataset.day || st.view === 'day' ? act() : shows(t) ? t : st.view === 'week' ? weekStart(st.date) : st.date.slice(0, 7) + '-01'; eventForm({ all: true, from: d, to: d, k: 0, t: '' }); },
   'b-del'() { const { x, key, back } = ctx.b; x ? M.dropItem(x) : S.del(key); close(); if (back) showList(back); toast('지웠어요', true); },
+  'main-del'() { const { b } = ctx; open(V.menuSheet(`${b.cal}에서 이 일정을 지울까요?`, [['main-yes', `${b.repeat ? '이 날 것만 지우기' : '지우기'}${b.guests ? ` (참석자 ${b.guests}명에게서도 사라질 수 있어요)` : ''}`, 'danger'], ['no', '그대로 두기']]), { b }); },
+  'main-yes'() { const { b } = ctx, r = S.recs.get(b.key); close(); if (!r || M.lockOf(r)) return toast('지금은 이 일정을 지울 수 없어요'); S.del(b.key); toast(`${b.cal}에서 지웠어요`, true); },
+  allow() { close(); connect({ again: true }); }, // 구글 창에서 수정 권한을 새로 고르게 한다
   'open-event': b => openEvent(b.dataset.key),
   ok: () => ctx?.ok?.(),
   font: b => { st.plain = b.dataset.v; pref('plain', st.plain); render(); settings(); },

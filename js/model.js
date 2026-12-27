@@ -225,6 +225,13 @@ export function saveEvent(key, { s, e, k, t, desc }) {
   const r = S.recs.get(key), p = parseTitle(r.f.title, settings().cats, r.color), same = p.k === k && (p.t || (p.tag ? catName(p.k) : '')) === t;
   S.put(key, { ...(!same && { title: writeTitle(k, t) }), s, e, ...(desc != null && { desc }) }); return key;
 }
+// 다른 캘린더의 일정을 못 고치는 까닭. 고쳐도 되면 ''. cal: 보기만 되는 캘린더, invite: 초대받은 일정, type: 생일처럼 구글이 만든 일정, perm: 수정을 허용하지 않음
+export const calOf = r => (S.meta.cals || []).find(c => c.id === r.cal);
+export const lockOf = r => !calOf(r)?.write ? 'cal' : r.lock || (S.meta.writeOn ? '' : 'perm');
+export function saveMain(key, { s, e, t, desc }) { // 제목은 적힌 글자 그대로 다루고, 플래너의 표시([노랑] 같은)를 붙이지 않는다
+  const r = S.recs.get(key); if (!r || lockOf(r)) return false;
+  S.put(key, { ...(t !== r.f.title.trim() && { title: t }), s, e, ...(desc != null && !r.rich && desc !== r.f.desc.trim() && { desc }) }); return true;
+}
 export function titleOf(r) { const p = parseTitle(r.f.title, settings().cats, r.color), auto = p.tag && (!p.t || p.t === catName(p.k)); return { k: p.k, auto, t: p.t || (p.tag ? catName(p.k) : '') }; }
 export const keepEvent = f => { wake('own'); return S.create('cal', f); };
 const mk = (d, s, e, title, desc = '') => S.create('cal', { title, desc, s: at(d, s), e: at(d, e) });

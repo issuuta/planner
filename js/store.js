@@ -1,5 +1,5 @@
 // 이 기기에 두는 사본. 구글에 있는 일정과 할 일을 그대로 한 건씩 담고, 고친 것은 연결되면 보낸다.
-//   한 건: { key, src: cal(앱 캘린더) | main(다른 캘린더, 읽기만) | task(할 일) | set(설정), gid(구글 번호),
+//   한 건: { key, src: cal(앱 캘린더) | main(다른 캘린더, 허용했을 때만 고침) | task(할 일) | set(설정), gid(구글 번호),
 //           f: 지금 내용, b: 구글에 있는 것으로 아는 내용(없으면 아직 안 보냄), gone: 지움, etag ... }
 import { mergeRecord } from './syntax.js';
 const DB = 'planner', LS = 'planner-fallback';
@@ -47,7 +47,8 @@ export function later(key) { saving.add(key); if (!timer) timer = setTimeout(flu
 export const saveMeta = () => later('#');
 
 const same = (a, b) => { for (const k in { ...a, ...b }) if ((a[k] ?? '') !== (b[k] ?? '')) return false; return true; };
-export const dirty = r => r.src !== 'main' && (r.gone ? !!r.b : !r.b || !same(r.f, r.b));
+export const dirty = r => r.src === 'main' ? r.revive ? !r.gone : !!r.gone || !!r.b && !same(r.f, r.b) : r.gone ? !!r.b : !r.b || !same(r.f, r.b);
+export const dead = new Map(); // 다른 캘린더에서 지운 일정. 되돌리면 새로 만들지 않고 구글에 있던 그 일정을 되살린다
 export const waiting = () => [...recs.values()].filter(dirty).length;
 export const live = () => [...recs.values()].filter(r => !r.gone);
 
@@ -72,7 +73,7 @@ export function put(key, patch, typing) { // typing: 한 칸에 이어 쓰는 �
   if (same(before.f, r.f) && !before.gone) return;
   later(key); log(key, before, shot(r), typing);
 }
-export function del(key) { const r = recs.get(key); if (!r || r.gone) return; const before = shot(r); r.gone = true; later(key); log(key, before, shot(r)); }
+export function del(key) { const r = recs.get(key); if (!r || r.gone) return; const before = shot(r); r.gone = true; r.goneAt = Date.now(); later(key); log(key, before, shot(r)); }
 export function batch(fn) {
   if (group) return fn();
   group = [];
@@ -81,7 +82,7 @@ export function batch(fn) {
 function replay(from, to, side) {
   const g = from.pop(); if (!g) return false;
   for (const s of side === 'before' ? [...g].reverse() : g) {
-    let r = recs.get(s.key); if (!r) { if (s[side].gone) continue; recs.set(s.key, r = { key: s.key, src: s.src || 'cal', b: null, gid: null }); }
+    let r = recs.get(s.key); if (!r) { if (s[side].gone) continue; recs.set(s.key, r = dead.has(s.key) ? { ...dead.get(s.key), revive: 1 } : { key: s.key, src: s.src || 'cal', b: null, gid: null }); }
     // 고친 뒤에 구글에서 새로 온 내용이 있으면 그것은 남기고, 내가 고친 부분만 되돌린다
     const to = s[side], was = s[side === 'before' ? 'after' : 'before'], f = { ...to.f };
     if (r.f) for (const k in f) if (r.f[k] !== was.f[k]) f[k] = to.f[k] === was.f[k] ? r.f[k] : k === 'desc' ? mergeRecord(was.f.desc, to.f.desc, r.f.desc).text : f[k];

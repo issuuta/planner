@@ -14,11 +14,11 @@
    - **User support email은 로그인 화면에서 다른 사람에게 보입니다.** 개인 메일을 보이고 싶지 않으면 앱용 메일을 따로 만들어 쓰세요.
    - 정책 동의는 직접 읽고 체크합니다.
 4. **시험 사용자:** **Audience**에서 상태가 **Testing**인지 보고, **Test users** > **Add users**에 플래너를 시험할 본인 구글 계정을 넣습니다. 여기 넣은 계정만 로그인할 수 있습니다.
-5. **권한:** **Data Access** > **Add or remove scopes**에 아래 네 개를 넣고 저장합니다.
+5. **권한:** **Data Access** > **Add or remove scopes**에 아래 네 개를 넣고 저장합니다. 2.8까지 쓰던 `calendar.events.readonly`가 들어 있으면 그대로 두어도 되고 빼도 됩니다. 전에 연결한 사람은 다음에 연결할 때 구글이 수정 권한을 새로 묻고, 허용하지 않으면 다른 캘린더의 일정은 보기만 합니다.
    ```
    https://www.googleapis.com/auth/calendar.app.created
    https://www.googleapis.com/auth/calendar.calendarlist.readonly
-   https://www.googleapis.com/auth/calendar.events.readonly
+   https://www.googleapis.com/auth/calendar.events
    https://www.googleapis.com/auth/tasks
    ```
 6. **ID 만들기:** **Clients** > **Create client** > **Web application**. **Authorized JavaScript origins**에 아래 한 줄만 넣습니다. 뒤에 `/`나 폴더 이름을 붙이지 않습니다. Redirect URI는 비워 둡니다.
@@ -41,7 +41,7 @@
 | In production, 심사 전 | 누구나 | "확인되지 않은 앱" 경고가 뜨고 모두 합해 새 사용자 100명까지 |
 | In production, 심사 뒤 | 누구나 | 경고와 인원 제한 없음 |
 
-- 할 일과 캘린더 읽기 권한은 구글이 민감한 권한으로 다루는 것으로 알려져 있어 심사가 필요합니다. 권한별 등급은 5번 화면에서 확인하세요.
+- 할 일과 캘린더 일정 권한은 구글이 민감한 권한으로 다루는 것으로 알려져 있어 심사가 필요합니다. 권한별 등급은 5번 화면에서 확인하세요.
 - 심사에는 공개된 홈페이지(`about.html`), 개인정보 안내(`privacy.html`), 도메인 소유 확인, 권한마다 쓰는 까닭, 사용 모습을 담은 유튜브 영상이 필요합니다. 구글은 최대 10일이 걸릴 수 있다고 안내합니다.
 - 구글은 로그인 화면의 이름과 홈페이지의 이름이 맞는지 봅니다. 홈페이지 제목의 괄호 "(구글 캘린더 스킨)"를 문제 삼으면, 제목에서 빼고 설명 문장으로만 두면 됩니다.
 - `github.io` 주소로 도메인 소유 확인이 통과되는지는 확인하지 못했습니다. 안 되면 가진 도메인을 GitHub Pages에 연결하면 됩니다.
