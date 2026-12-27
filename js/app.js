@@ -1,4 +1,4 @@
-import { CONFIG, APP } from '../config.js';
+import { CONFIG, APP, VERSION } from '../config.js';
 import * as S from './store.js';
 import * as M from './model.js';
 import * as G from './google.js';
@@ -9,7 +9,7 @@ import { today, addDays, addMonths, isDate, parse, daysBetween, ymd, pad, weekSt
 const app = document.getElementById('app'), dlg = document.getElementById('dlg'), toastEl = document.getElementById('toast');
 const root = document.documentElement;
 const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem('planner-' + k); localStorage.setItem('planner-' + k, v); } catch (_) {} return null; };
-const st = { view: 'month', date: today(), on: '', tool: null, tray: false, side: pref('side') !== '0', first: +(pref('first') ?? 1), plain: pref('plain') || '', cover: pref('cover') || V.COVERS[0][1], mode: '' };
+const st = { view: 'month', date: today(), on: '', tool: null, tray: false, side: pref('side') !== '0', plain: pref('plain') || '', cover: pref('cover') || V.COVERS[0][1], mode: '' };
 let ctx = null; // 열려 있는 창이 다루는 것
 
 // ---- 화면 크기: 종이 한 장이 화면에 꼭 맞게 글자까지 함께 키우고 줄인다 ----
@@ -102,7 +102,7 @@ function openEvent(key) {
   eventForm(all ? { ...base, all, from: f.s, to: f.e > f.s ? addDays(f.e, -1) : f.s } : { ...base, from: ymd(new Date(f.s)), to: ymd(new Date(f.e)), s: hhmm(f.s), e: hhmm(f.e) });
 }
 // 지금 펼쳐 둔 첫날과 마지막 날
-const span = () => { const a = st.view === 'month' ? st.date.slice(0, 7) + '-01' : st.view === 'week' ? weekStart(st.date, st.first) : st.date; return [a, st.view === 'month' ? addDays(addMonths(a, 1), -1) : addDays(a, st.view === 'week' ? 6 : st.mode === 'spread' ? 1 : 0)]; };
+const span = () => { const a = st.view === 'month' ? st.date.slice(0, 7) + '-01' : st.view === 'week' ? weekStart(st.date) : st.date; return [a, st.view === 'month' ? addDays(addMonths(a, 1), -1) : addDays(a, st.view === 'week' ? 6 : st.mode === 'spread' ? 1 : 0)]; };
 const shows = (from, to = from) => { const [a, z] = span(); return from <= z && to >= a; };
 function eventForm(b) {
   open(V.eventSheet(b), { b, ok() {
@@ -153,7 +153,7 @@ const acts = {
   view: b => go(b.dataset.view, st.date), today: () => go(st.view, today()), prev: () => go(st.view, step(-1)), next: () => go(st.view, step(1)),
   open(b) { // 달에서 누르면 그 주로, 주에서 누르면 그 날로
     const d = b.dataset.day, week = st.view === 'month'; go(week ? 'week' : 'day', d, true); scrollTo(0, 0);
-    if (week && st.mode === 'phone' && d !== weekStart(d, st.first)) app.querySelector(`.wd[data-day="${d}"]`)?.scrollIntoView?.();
+    if (week && st.mode === 'phone' && d !== weekStart(d)) app.querySelector(`.wd[data-day="${d}"]`)?.scrollIntoView?.();
   }, views() { go(V.nextView(st.view), st.date); scrollTo(0, 0); }, // 누를 때마다 월간, 주간, 일간으로 돈다
   'pick-day': b => ask('어느 날을 펼칠까요?', [{ id: 'd', label: '날짜', type: 'date', value: b.dataset.day }], '펼치기', () => { if (!isDate(val('d'))) return err('날짜를 골라 주세요'); const d = val('d'); close(); go('day', d); }),
   side() { st.side = !st.side; pref('side', st.side ? 1 : 0); render(); }, tray() { st.tray = !st.tray; if (!st.tray) st.tool = null; render(); },
@@ -200,11 +200,11 @@ const acts = {
   'habit-del': b => { M.saveSettings({ habits: M.settings().habits.filter(h => h !== b.dataset.name) }); settings('습관 목록에서 뺐어요. 이미 한 날의 기록은 그대로 남아요.'); },
   color: b => { ctx.color(+b.dataset.k); close(); }, bcolor: b => { ctx.b.k = +b.dataset.k; dlg.querySelectorAll('.pick button').forEach(x => x.setAttribute('aria-pressed', x === b)); },
   'time-new'(b) { const n = new Date(), h = b.dataset.day === today() ? Math.min(23, Math.max(6, n.getHours())) : 9; newBlock(b.dataset.day, h * 60, h * 60 + 60); },
-  'event-new'() { const t = today(), d = st.view === 'day' ? act() : shows(t) ? t : st.view === 'week' ? weekStart(st.date, st.first) : st.date.slice(0, 7) + '-01'; eventForm({ all: true, from: d, to: d, k: 0, t: '' }); },
+  'event-new'() { const t = today(), d = st.view === 'day' ? act() : shows(t) ? t : st.view === 'week' ? weekStart(st.date) : st.date.slice(0, 7) + '-01'; eventForm({ all: true, from: d, to: d, k: 0, t: '' }); },
   'b-del'() { S.del(ctx.b.key); close(); toast('지웠어요', true); },
   'open-event': b => openEvent(b.dataset.key),
   ok: () => ctx?.ok?.(),
-  first: b => { st.first = +b.dataset.v; pref('first', st.first); render(); settings(); }, font: b => { st.plain = b.dataset.v; pref('plain', st.plain); render(); settings(); },
+  font: b => { st.plain = b.dataset.v; pref('plain', st.plain); render(); settings(); },
   export: save, import: () => dlg.querySelector('#file').click(),
   wipe() { const n = G.linked() ? S.waiting() : 0; open(V.menuSheet('이 기기의 기록을 지울까요?', [['wipe-yes', G.linked() ? `이 기기에서만 지우기${n ? ` (아직 못 보낸 ${n}건은 사라져요)` : ''}` : '모두 지우기 (되돌릴 수 없어요)', 'danger'], ['no', '그대로 두기']])); },
   async 'wipe-yes'() { close(); const l = G.linked(); if (l) G.disconnect(); await S.wipe(); S.meta.seeded = 1; S.saveMeta(); toast(l ? '이 기기에서 지우고 연결을 끊었어요. 구글에 있는 기록은 그대로예요.' : '지웠어요'); }, no: close,
@@ -364,8 +364,21 @@ let size = innerWidth;
 addEventListener('resize', () => { // 글자판이 올라와 높이만 줄었을 때는 종이 크기를 그대로 둔다
   if (innerWidth === size && editing()) return; size = innerWidth; clearTimeout(rw); rw = setTimeout(() => { const was = st.mode; layout(); if (st.mode !== was) render(); }, 60);
 });
+// 새 버전: 열어 둔 채로 두었다가 돌아와도 새 판으로 바뀐다. 쓰는 중이면 다음 기회로 미루고, 같은 버전으로는 한 번만 다시 연다
+let asked = 0;
+async function fresh() {
+  if (CONFIG.sample || location.protocol !== 'https:' || Date.now() - asked < 6e4) return; asked = Date.now();
+  try {
+    const r = await fetch('config.js', { cache: 'no-cache' }), v = r.ok && /VERSION = '([\d.]+)'/.exec(await r.text())?.[1];
+    if (!v || v === VERSION || sessionStorage.getItem('planner-new') === v) return;
+    const mine = performance.getEntriesByType('resource').map(e => e.name).filter(u => u.startsWith(location.origin + '/') && /\.(js|css|webmanifest)$/.test(u));
+    await Promise.all([location.href.split('#')[0], ...new Set(mine)].map(u => fetch(u, { cache: 'reload' })));
+    if (editing() || paint || dlg.open || G.status.state === 'busy') { asked = 0; return; }
+    await S.flush(); sessionStorage.setItem('planner-new', v); location.reload();
+  } catch (_) {}
+}
 addEventListener('hashchange', () => { route(); render(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) S.flush(); else { if (!editing()) render(); G.soon(0, G.stale()); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) S.flush(); else { if (!editing()) render(); G.soon(0, G.stale()); fresh(); } });
 addEventListener('pagehide', () => S.flush()); addEventListener('online', () => G.soon(0, true));
 let last = today();
 setInterval(() => { if (document.hidden) return; if (today() !== last) { if (st.date === last) st.date = today(); last = today(); } if (!editing() && !paint && !dlg.open) render(); G.soon(0); }, 60e3);
@@ -374,5 +387,5 @@ if (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 
 await S.open(); route(true);
 if (CONFIG.sample && !S.meta.seeded && !S.recs.size) { const { fill } = await import('./sample.js'); typing = true; fill(); typing = false; S.forgetUndo(); S.meta.seeded = S.meta.sample = 1; S.saveMeta(); }
 render(); if (!closed && !G.linked() && !pref('hello')) { pref('hello', 1); open(V.helloSheet()); }
-G.boot(); G.warm(); G.lookAt(st.date);
+G.boot(); G.warm(); fresh(); G.lookAt(st.date);
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !CONFIG.sample) navigator.serviceWorker.register('sw.js').catch(() => {});
