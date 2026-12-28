@@ -251,7 +251,7 @@ export function homeSheet(tried) { // tried: 안드로이드의 설치 창을 �
 }
 
 // ---- 창 ----
-export const sheet = (h, body, cls = '') => `<form method="dialog" class="sheetf ${cls}"><header><h2 tabindex="-1">${h}</h2><button class="tb" value="close" aria-label="닫기">${icon('x')}</button></header>${body}</form>`;
+export const sheet = (h, body, cls = '') => `<form method="dialog" class="sheetf ${cls}"><header><h2 tabindex="-1"><span class="hl">${h}</span></h2><button class="tb" value="close" aria-label="닫기">${icon('x')}</button></header>${body}</form>`;
 const swatches = (act, cur, none) => `<div class="pick" role="group" aria-label="형광펜">${[...(none ? [{ k: 0, name: '색 없음' }] : []), ...COLORS].map(c => `<button type="button" class="${c.k ? 'k' + c.k : 'nok'}" data-act="${act}" data-k="${c.k}" aria-pressed="${cur === c.k}"><i></i><span>${c.k ? esc(M.catName(c.k)) : '없음'}</span></button>`).join('')}</div>`;
 export const menuSheet = (h, list) => sheet(esc(h), `<div class="menu">${list.map(([act, n, cls]) => /^https?:/.test(act) ? `<a href="${esc(act)}" target="_blank" rel="noopener noreferrer">${n}</a>` : `<button type="button" data-act="${act}" class="${cls || ''}">${n}</button>`).join('')}</div>`);
 export const askSheet = (h, fields, ok, extra = '') => sheet(h, `<div class="ask">${fields.map(f => `<label>${f.label}${f.area ? `<textarea id="${f.id}" rows="${f.area}" maxlength="${f.max || 7000}">${esc(f.value)}</textarea>` : `<input id="${f.id}" type="${f.type || 'text'}" value="${esc(f.value)}" maxlength="${f.max || 500}" placeholder="${esc(f.ph)}" autocomplete="off">`}</label>`).join('')}${extra}<div class="foot"><p class="err" role="alert"></p><button type="button" class="go" data-act="ok">${ok}</button></div></div>`);
@@ -305,16 +305,15 @@ export function inApp(ua = navigator.userAgent) { // 앱 속 브라우저에서�
 export function gateView(g) {
   const app = inApp(), here = location.origin + location.pathname, n = S.waiting(), copy = !n && S.live().length > 0;
   const out = app && (app.kakao ? ['kakaotalk://web/openExternal?url=' + encodeURIComponent(here), '사파리나 크롬으로 열기'] : app.android ? [`intent://${here.replace(/^https?:\/\//, '')}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(here)};end`, '크롬으로 열기'] : null);
-  return `<main class="gate"><div class="gbook"><i class="cover"></i>
-  <section class="gp"><div class="gin0"><h1>${APP.name} ${APP.edition}</h1><p class="gsub">(${APP.sub}) <span class="beta">${APP.stage}</span></p>
+  return `<main class="gate"><div class="gbook"><i class="wire"></i>
+  <section class="gp"><div class="gin0"><h1><span>${APP.name} ${APP.edition}</span></h1><p class="gsub">(${APP.sub}) <span class="beta">${APP.stage}</span></p>
     <p class="lead">내 구글 캘린더에 입히는 플래너 스킨.<br>기록은 내 구글 계정에, 이슈타에는 저장되지 않아요.</p>
     ${app ? `<div class="gin"><p><b>${app.name} 안에서는 구글이 로그인을 막아요.</b> 사파리나 크롬에서 열어 주세요.</p>${out ? `<a class="go" id="g-go" href="${esc(out[0])}">${out[1]}</a>` : ''}<p class="ghow">${out ? '열리지 않으면 ' : ''}화면 모서리의 메뉴(⋯)에서 외부 브라우저로 열기를 고르거나, 주소를 복사해 붙여 넣어 주세요.</p><button type="button" class="${out ? 'lnk' : 'go'}" data-act="gate-copy">주소 복사하기</button></div>`
     : `<button type="button" class="go" id="g-go" data-act="connect">${g.again ? '빠진 권한 허용하기' : '구글 캘린더 연결하기'}</button><p class="ghow">${LITE ? '구글 창이 열리면 두 칸을 모두 체크해 주세요. 이 플래너가 만든 캘린더에만 적고, 다른 캘린더의 일정과 구글 할 일은 읽지 않아요.' : '구글 창이 열리면 네 칸을 모두 체크해 주세요.'}${navigator.standalone ? ' 창이 돌아오지 않으면 사파리나 크롬에서 이 주소를 열어 주세요.' : ''}</p>${navigator.standalone ? '<button type="button" class="lnk" data-act="gate-copy">주소 복사하기</button>' : ''}`}
     <p class="gnote" role="alert">${g.note ? esc(g.note) : ''}</p>
     ${n || copy ? `<div class="gleft"><p>${n ? `이 브라우저에 적어 둔 기록이 ${n}건 있어요. 연결하면 구글로 옮겨져요.` : '이 브라우저에 지난 기록의 사본이 있어요. 연결하면 이어서 써요.'}</p><button type="button" class="lnk" data-act="export">파일로 받기</button><button type="button" class="lnk" data-act="wipe">지우기</button></div>` : ''}
     <p class="fine">인터넷 없이도 열리도록 이 브라우저에 사본이 남고, 설정에서 지울 수 있어요. 구글이 만든 앱이 아니에요. <a href="${DOCS}about.html">소개</a> <a href="${DOCS}privacy.html">개인정보 안내</a></p></div></section>
-  <i class="rings"></i>
-  <section class="gpic"><figure><i class="gtape"></i><img src="${BASE}img/spread.webp" width="1200" height="788" alt="플래너의 하루. 왼쪽에 일정과 할 일, 가운데에 형광펜으로 칠한 시간표, 오른쪽에 쓴 시간과 습관이 있다"></figure></section>${logo()}</div></main>`;
+  <section class="gpic"><figure><i class="gtape"></i><picture><source media="(max-width: 860px)" srcset="${BASE}img/phone.webp" width="960" height="800"><img src="${BASE}img/spread.webp" width="1200" height="788" alt="플래너의 하루. 왼쪽에 일정과 할 일, 가운데에 형광펜으로 칠한 시간표, 오른쪽에 쓴 시간과 습관이 있다"></picture></figure></section>${logo()}</div></main>`;
 }
 export const missSheet = r => sheet('빠진 권한이 있어요', `<p>${permNames(r.miss)} 칸이 체크되지 않았어요.</p><ul class="mis">${r.miss.includes('tasks') ? '<li>할 일은 구글 할 일 대신 플래너 캘린더에 글로 남아요.</li>' : ''}${r.miss.includes('edit') ? `<li>다른 캘린더의 일정${r.view ? '은 보기만 하고 고칠 수 없어요' : '과 공휴일은 보이지 않아요'}.</li>` : ''}</ul><button type="button" class="go" data-act="perm-again">권한 마저 허용하기</button><div class="menu"><button type="button" data-act="perm-ok">이대로 쓰기</button></div>`);
 // 로그인용 ID가 없을 때 처음 한 번: 무엇이고, 기록이 어디에 남는지
