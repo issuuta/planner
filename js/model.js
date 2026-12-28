@@ -3,7 +3,8 @@ import { APP } from '../config.js';
 import * as S from './store.js';
 import * as O from './org.js';
 import { REST, MEAL, PENS, COLORS, parseTitle, writeTitle, parseRecord, parseLine, writeLine, setLine, addLine, setDiary as putDiary, recordSay, recordTitle, parseSettings, writeSettings } from './syntax.js';
-import { parse, ymd, addDays, addMonths, daysBetween, monthDays, pad, WEEK, dow, today } from './dates.js';
+import { parse, ymd, addDays, addMonths, daysBetween, monthDays, pad, WEEK, dow, today, HOLIDAYS } from './dates.js';
+import { LITE } from './brand.js';
 
 export const D0 = 360, D1 = 1800; // 하루는 아침 6시에 시작해 다음 날 아침 6시에 끝난다
 export const at = (day, min) => { const d = parse(day); d.setHours(0, min, 0, 0); return d.getTime(); };
@@ -49,6 +50,7 @@ function build() {
     if (x.type === 'dday') map.ddays.push({ ...x, day: d });
     if (x.type === 'habit') { const m = d.slice(0, 7); (map.habits.get(m) || map.habits.set(m, new Set()).get(m)).add(x.t); }
   };
+  if (LITE) for (const d in HOLIDAYS) day(d).holiday = HOLIDAYS[d];
   for (const r of S.recs.values()) {
     if (r.gone || r.src === 'set') continue;
     const f = r.f, p = parseTitle(f.title, cats, r.color);

@@ -4,7 +4,7 @@ import * as G from './google.js';
 import { COLORS, MEAL, PENS } from './syntax.js';
 import { parse, today, addDays, weekStart, WEEK, dow, dday, monthDays, pad, daysBetween } from './dates.js';
 import { APP, CONFIG, VERSION } from '../config.js';
-import { BASE, BRAND, logo, logoSize } from './brand.js';
+import { BASE, BRAND, DOCS, LITE, logo, logoSize } from './brand.js';
 import * as O from './org.js';
 const TICK = '<svg viewBox="0 0 12 12"><path d="M2.800 6.300l2.200 2.200 4.300-4.800"/></svg>';
 
@@ -114,9 +114,9 @@ const fits = (left, line) => Math.max(1, Math.min(3, Math.floor(left / line)));
 function taskBox(a, z, cap, less) {
   const l = M.tasks(a, z), u = M.someday(a, z), now = today() >= a && today() <= z, line = less ? '' : 1, pc = cap < 7, n = pc || l.length > cap + 1 ? cap : l.length;
   const none = l.length || now ? '' : '<li class="ck dash"><button class="ghost" data-act="list-add" data-what="tasks">할 일이 없어요. 눌러서 더하기</button></li>';
-  const sep = '<li class="cksep"><button data-act="all" data-what="undated">날짜 없는 할 일</button></li>', add = addLine('add-undated', 'todo|', '날짜 없이 적기', 'dash');
+  const sep = '<li class="cksep"><button data-act="all" data-what="undated">날짜 없는 할 일</button></li>', add = M.tasksOn() ? addLine('add-undated', 'todo|', '날짜 없이 적기', 'dash') : '';
   const some = !now ? '' : line ? u.length ? `<li class="ck dash"><button class="ghost" data-act="all" data-what="undated">날짜 없는 할 일 ${u.length}개</button></li>` : add
-    : sep + u.slice(0, less).map(task).join('') + (u.length > less ? more('undated', u.length - less) : '') + (cap < 7 && u.length > less ? '' : add);
+    : !u.length && !add ? '' : sep + u.slice(0, less).map(task).join('') + (u.length > less ? more('undated', u.length - less) : '') + (cap < 7 && u.length > less ? '' : add);
   return `<section class="s-todo">${tape('TASKS', 3)}${pc ? rest(l.length - n, 'data-act="all" data-what="tasks"') : ''}${hid('task')}<ul class="${cap < 5 ? 'tight' : ''}">${l.slice(0, n).map(task).join('')}${!pc && l.length > n ? more('tasks', l.length - n) : ''}${none}${some}</ul></section>`;
 }
 // 주간의 일정 상자: 한 주의 일정을 날짜 순서로. 누르면 그 일정이 열린다
@@ -285,7 +285,7 @@ export function orgSheet(e) {
 // 캘린더마다 켜고 끄는 단추. 이름 앞 점은 화면에 보이는 그 색이다
 const calRow = c => { const on = M.calOn(c), kind = c.id === 'own' || c.id === 'task' || c.id === 'org' ? c.id : c.holiday ? 'sun' : ''; return `<li><button type="button" role="switch" aria-checked="${on}" data-act="cal" data-id="${esc(c.id)}"><b class="${kind}"></b><span>${esc(c.name || c.key)}</span><i></i></button></li>`; };
 function calPart(more) {
-  const l = M.calendars(), out = l.filter(c => !c.base), z = out.length > 2 ? out : [], a = l.filter(c => !z.includes(c)), no = G.linked() && !S.meta.readOn;
+  const l = M.calendars(), out = l.filter(c => !c.base), z = out.length > 2 ? out : [], a = l.filter(c => !z.includes(c)), no = G.linked() && !S.meta.readOn && !LITE;
   return `<section class="cals"><h3>캘린더</h3><ul>${a.map(calRow).join('')}</ul>${z.length ? `<details ${more ? 'open' : ''}><summary>구글에서 꺼 둔 캘린더 ${z.length}개</summary><ul>${z.map(calRow).join('')}</ul></details>` : ''}
     <p class="hint">플래너에서만 감추고, 구글 캘린더는 그대로예요. 플래너 일정을 꺼도 데일리와 목표, 습관은 보여요.${no ? ' 다른 캘린더는 "모든 캘린더의 일정 보기 및 수정" 권한이 있어야 나와요. 연결을 끊고 다시 연결하며 네 칸을 모두 체크해 주세요.' : ''}${O.org && O.state().bad ? ` 지금은 ${esc(O.org.name)} 캘린더를 읽을 수 없어요.` : ''}</p><p class="hint err" role="status"></p>
     ${G.linked() && S.meta.readOn && !S.meta.writeOn ? '<p class="hint">지금은 다른 캘린더의 일정을 보기만 해요.</p><div class="menu"><button type="button" data-act="allow">일정 수정도 허용하기</button></div>' : ''}
@@ -309,16 +309,16 @@ export function gateView(g) {
   <section class="gp"><div class="gin0"><h1>${APP.name} ${APP.edition}</h1><p class="gsub">(${APP.sub}) <span class="beta">${APP.stage}</span></p>
     <p class="lead">내 구글 캘린더에 입히는 플래너 스킨.<br>기록은 내 구글 계정에, 이슈타에는 저장되지 않아요.</p>
     ${app ? `<div class="gin"><p><b>${app.name} 안에서는 구글이 로그인을 막아요.</b> 사파리나 크롬에서 열어 주세요.</p>${out ? `<a class="go" id="g-go" href="${esc(out[0])}">${out[1]}</a>` : ''}<p class="ghow">${out ? '열리지 않으면 ' : ''}화면 모서리의 메뉴(⋯)에서 외부 브라우저로 열기를 고르거나, 주소를 복사해 붙여 넣어 주세요.</p><button type="button" class="${out ? 'lnk' : 'go'}" data-act="gate-copy">주소 복사하기</button></div>`
-    : `<button type="button" class="go" id="g-go" data-act="connect">${g.again ? '빠진 권한 허용하기' : '구글 캘린더 연결하기'}</button><p class="ghow">구글 창이 열리면 네 칸을 모두 체크해 주세요.${navigator.standalone ? ' 창이 돌아오지 않으면 사파리나 크롬에서 이 주소를 열어 주세요.' : ''}</p>${navigator.standalone ? '<button type="button" class="lnk" data-act="gate-copy">주소 복사하기</button>' : ''}`}
+    : `<button type="button" class="go" id="g-go" data-act="connect">${g.again ? '빠진 권한 허용하기' : '구글 캘린더 연결하기'}</button><p class="ghow">${LITE ? '구글 창이 열리면 두 칸을 모두 체크해 주세요. 이 플래너가 만든 캘린더에만 적고, 다른 캘린더의 일정과 구글 할 일은 읽지 않아요.' : '구글 창이 열리면 네 칸을 모두 체크해 주세요.'}${navigator.standalone ? ' 창이 돌아오지 않으면 사파리나 크롬에서 이 주소를 열어 주세요.' : ''}</p>${navigator.standalone ? '<button type="button" class="lnk" data-act="gate-copy">주소 복사하기</button>' : ''}`}
     <p class="gnote" role="alert">${g.note ? esc(g.note) : ''}</p>
     ${n || copy ? `<div class="gleft"><p>${n ? `이 브라우저에 적어 둔 기록이 ${n}건 있어요. 연결하면 구글로 옮겨져요.` : '이 브라우저에 지난 기록의 사본이 있어요. 연결하면 이어서 써요.'}</p><button type="button" class="lnk" data-act="export">파일로 받기</button><button type="button" class="lnk" data-act="wipe">지우기</button></div>` : ''}
-    <p class="fine">인터넷 없이도 열리도록 이 브라우저에 사본이 남고, 설정에서 지울 수 있어요. 구글이 만든 앱이 아니에요. <a href="${BASE}about.html">소개</a> <a href="${BASE}privacy.html">개인정보 안내</a></p></div></section>
+    <p class="fine">인터넷 없이도 열리도록 이 브라우저에 사본이 남고, 설정에서 지울 수 있어요. 구글이 만든 앱이 아니에요. <a href="${DOCS}about.html">소개</a> <a href="${DOCS}privacy.html">개인정보 안내</a></p></div></section>
   <i class="rings"></i>
   <section class="gpic"><figure><i class="gtape"></i><img src="${BASE}img/spread.webp" width="1200" height="788" alt="플래너의 하루. 왼쪽에 일정과 할 일, 가운데에 형광펜으로 칠한 시간표, 오른쪽에 쓴 시간과 습관이 있다"></figure></section>${logo()}</div></main>`;
 }
 export const missSheet = r => sheet('빠진 권한이 있어요', `<p>${permNames(r.miss)} 칸이 체크되지 않았어요.</p><ul class="mis">${r.miss.includes('tasks') ? '<li>할 일은 구글 할 일 대신 플래너 캘린더에 글로 남아요.</li>' : ''}${r.miss.includes('edit') ? `<li>다른 캘린더의 일정${r.view ? '은 보기만 하고 고칠 수 없어요' : '과 공휴일은 보이지 않아요'}.</li>` : ''}</ul><button type="button" class="go" data-act="perm-again">권한 마저 허용하기</button><div class="menu"><button type="button" data-act="perm-ok">이대로 쓰기</button></div>`);
 // 로그인용 ID가 없을 때 처음 한 번: 무엇이고, 기록이 어디에 남는지
-export const helloSheet = () => sheet(`${APP.name} ${APP.edition} <small>(${APP.sub})</small> <span class="beta">${APP.stage}</span>`, `<p class="lead">내 구글 캘린더에 입히는 플래너 스킨.<br>기록은 내 구글 계정에, 이슈타에는 저장되지 않아요.</p><button type="button" class="go" data-act="no">플래너 펼치기</button><p class="fine">구글 연결은 아직 켜지지 않았어요.<br>지금은 이 브라우저에만 저장되니, 중요한 기록은 아직 적지 마세요.</p><p class="fine">인터넷 없이도 열리도록 이 브라우저에 사본이 남고, 설정에서 지울 수 있어요. 구글이 만든 앱이 아니에요. <a href="${BASE}privacy.html" target="_blank" rel="noopener">개인정보 안내</a></p>`, 'hi');
+export const helloSheet = () => sheet(`${APP.name} ${APP.edition} <small>(${APP.sub})</small> <span class="beta">${APP.stage}</span>`, `<p class="lead">내 구글 캘린더에 입히는 플래너 스킨.<br>기록은 내 구글 계정에, 이슈타에는 저장되지 않아요.</p><button type="button" class="go" data-act="no">플래너 펼치기</button><p class="fine">구글 연결은 아직 켜지지 않았어요.<br>지금은 이 브라우저에만 저장되니, 중요한 기록은 아직 적지 마세요.</p><p class="fine">인터넷 없이도 열리도록 이 브라우저에 사본이 남고, 설정에서 지울 수 있어요. 구글이 만든 앱이 아니에요. <a href="${DOCS}privacy.html" target="_blank" rel="noopener">개인정보 안내</a></p>`, 'hi');
 export const diarySheet = d => sheet(`${+d.slice(5, 7)}월 ${+d.slice(8)}일 데일리`, `<textarea class="diary" id="diary-${d}" data-edit="diary" data-day="${d}" maxlength="7000" aria-label="데일리" placeholder="오늘 있었던 일을 적어 보세요">${esc(M.day(d).diary)}</textarea>`, 'paper');
 // 더 보기 창: 제목을 누르면 고치는 창이 열리고, 긴 제목은 줄을 바꾼다. 끝낸 것은 아래에 접어 둔다
 export function listSheet(what, l, title, open) {
@@ -339,17 +339,17 @@ const RULES = [
   ['기록: 잘 버틴 하루', '종일 일정의 제목', '그날의 한마디. "기록"만 적어도 돼요.'], ['# 책 두 권 읽기', '기록의 설명', '이번 달 목표. 이루면 x# 로 바뀌어요.'], ['@물 2L', '기록의 설명', '그날 한 습관.'], ['> 돌려줄 책', '기록의 설명', '쪽지. >> 로 적으면 이달의 메모.'],
   ['도장: DAY OFF', '기록의 설명', '날짜 옆에 도장이 찍혀요.'], ['펜: 파랑', '기록의 설명', '그날의 펜 색.'], ['! 토익 시험', '그날의 종일 일정 제목', 'D-day로 세어 줘요.'], ['표시 없는 글', '기록의 설명', '데일리가 돼요. --- 아래는 모두 데일리로 읽어요.'],
 ];
-export const guideSheet = () => sheet('캘린더에 바로 적는 법', `<p>구글 캘린더 앱에서 <b>${APP.name}</b> 캘린더를 골라 아래처럼 적으면 여기에 그대로 나타나요.</p><dl class="rules">${RULES.map(([a, w, b]) => `<div><dt><code>${esc(a)}</code><small>${w}</small></dt><dd>${b}</dd></div>`).join('')}</dl><p>할 일은 구글 할 일에 적어요. 날짜를 정한 것은 그날에, 정하지 않은 것은 "날짜 없는 할 일"에 나와요. 제목 앞에 <code>[분홍]</code>을 붙이면 분류가 되고, <code>△</code>는 조금 함, <code>→</code>는 다른 날로 옮김이에요.</p><p>표시를 잘못 적어도 글은 지워지지 않고 그대로 보여요.</p>`);
+export const guideSheet = () => sheet('캘린더에 바로 적는 법', `<p>구글 캘린더 앱에서 <b>${APP.name}</b> 캘린더를 골라 아래처럼 적으면 여기에 그대로 나타나요.</p><dl class="rules">${RULES.map(([a, w, b]) => `<div><dt><code>${esc(a)}</code><small>${w}</small></dt><dd>${b}</dd></div>`).join('')}</dl><p>${LITE ? '할 일은 그날 기록의 설명에 <code>- 우유 사기</code>처럼 적어요. 끝낸 것은 <code>x 우유 사기</code>예요. 글 앞에' : '할 일은 구글 할 일에 적어요. 날짜를 정한 것은 그날에, 정하지 않은 것은 "날짜 없는 할 일"에 나와요. 제목 앞에'} <code>[분홍]</code>을 붙이면 분류가 되고, <code>△</code>는 조금 함, <code>→</code>는 다른 날로 옮김이에요.</p><p>표시를 잘못 적어도 글은 지워지지 않고 그대로 보여요.</p>`);
 export function settingsSheet(st, note, more) {
   const { habits } = M.settings(), on = G.linked(), s = G.status;
   const why = { nocal: `${APP.name} 캘린더가 구글에서 지워졌어요. 이 기기의 기록으로 다시 만들 수 있어요.`, limit: '구글이 잠시 요청을 막았어요. 잠시 뒤 다시 보내요.', bad: '구글이 받지 않은 기록이 있어요. 아주 긴 글이면 나눠 적어 주세요. 이 기기에는 남아 있어요.', google: '구글이 응답하지 않아요. 잠시 뒤 다시 보내요.' }[s.state === 'error' ? s.msg : ''];
   return sheet('설정', `${standalone() ? '' : `<button type="button" class="hmg" data-act="home">${icon('mark')}${homeWord()}</button>`}${calPart(more)}<section><h3>내 구글 캘린더에 입히는 스킨</h3><p class="hint">기록은 내 구글 계정에 저장되고, 이슈타에는 저장되지 않아요. 이 브라우저에는 사본이 남아요.</p>${note ? `<p class="hint">${note}</p>` : ''}${why ? `<p class="hint">${why}</p>` : ''}
-    ${on ? `<p>${esc(S.meta.account)}</p><p class="hint">시간표와 기록은 ${APP.name} 캘린더에, 할 일은 ${S.meta.tasksOn ? '구글 할 일에' : '기록의 "- " 줄에'} 저장돼요.${s.at ? ` 마지막으로 맞춘 때는 ${new Date(s.at).toTimeString().slice(0, 5)}이에요.` : ''}</p><div class="menu"><button type="button" data-act="${s.msg === 'nocal' ? 'remake' : 'connect'}">${s.msg === 'nocal' ? `${APP.name} 캘린더 다시 만들기` : s.state === 'wait' ? '다시 연결하기' : '지금 맞추기'}</button><button type="button" data-act="disconnect">연결 끊기</button><button type="button" data-act="leave">공용 컴퓨터 쓰기 끝내기</button></div>`
-    : G.ready() ? `<p>본인 구글 캘린더에 <b>${APP.name}</b> 캘린더를 만들어 기록을 담아요. 다른 캘린더의 일정은 직접 고치거나 지울 때만 바뀌어요.</p><button type="button" class="go" data-act="connect">구글로 연결하기</button>` : '<button type="button" class="go" disabled>구글 연결은 아직 켜지지 않았어요</button><p class="hint">지금은 이 브라우저에만 저장되니, 중요한 기록은 아직 적지 마세요.</p>'}
+    ${on ? `<p>${esc(S.meta.account)}</p><p class="hint">시간표와 기록은 ${APP.name} 캘린더에, 할 일은 ${S.meta.tasksOn ? '구글 할 일에' : LITE ? '같은 캘린더의 그날 기록에' : '기록의 "- " 줄에'} 저장돼요.${s.at ? ` 마지막으로 맞춘 때는 ${new Date(s.at).toTimeString().slice(0, 5)}이에요.` : ''}</p><div class="menu"><button type="button" data-act="${s.msg === 'nocal' ? 'remake' : 'connect'}">${s.msg === 'nocal' ? `${APP.name} 캘린더 다시 만들기` : s.state === 'wait' ? '다시 연결하기' : '지금 맞추기'}</button><button type="button" data-act="disconnect">연결 끊기</button><button type="button" data-act="leave">공용 컴퓨터 쓰기 끝내기</button></div>`
+    : G.ready() ? `<p>본인 구글 캘린더에 <b>${APP.name}</b> 캘린더를 만들어 기록을 담아요. ${LITE ? '다른 캘린더는 읽지 않아요.' : '다른 캘린더의 일정은 직접 고치거나 지울 때만 바뀌어요.'}</p><button type="button" class="go" data-act="connect">구글로 연결하기</button>` : '<button type="button" class="go" disabled>구글 연결은 아직 켜지지 않았어요</button><p class="hint">지금은 이 브라우저에만 저장되니, 중요한 기록은 아직 적지 마세요.</p>'}
     <div class="menu"><button type="button" data-act="guide">캘린더에 바로 적는 법</button></div></section>
   <section><h3>형광펜 분류</h3><div class="cats">${COLORS.map(c => `<label class="k${c.k}"><i></i><input data-cat="${c.k}" value="${esc(M.catName(c.k))}" maxlength="8" aria-label="${c.name} 형광펜 분류"></label>`).join('')}</div><p class="hint">회색과 식사는 쓴 시간에 더하지 않아요.</p></section>
   <section><h3>습관</h3><ul class="hs">${habits.map(h => `<li><span>${esc(h)}</span><button type="button" class="tb" data-act="habit-del" data-name="${esc(h)}" aria-label="${esc(h)} 빼기">${icon('x')}</button></li>`).join('')}</ul><div class="menu"><button type="button" data-act="habit-new">습관 더하기</button></div></section>
   <section><h3>보기</h3><div class="seg2" role="group" aria-label="글씨체"><button type="button" data-act="font" data-v="" aria-pressed="${!st.plain}">손글씨</button><button type="button" data-act="font" data-v="1" aria-pressed="${!!st.plain}">단정한 글씨</button></div></section>
   <section><h3>내 기록</h3><div class="menu"><button type="button" data-act="export">파일로 내보내기</button><button type="button" data-act="import">파일에서 가져오기</button><button type="button" class="danger" data-act="wipe">이 기기의 기록 지우기</button></div><input type="file" id="file" accept="application/json,.json" hidden></section>
-  <p class="ver">${APP.name} ${APP.edition} ${APP.stage}, 버전 ${VERSION} <a href="${BASE}privacy.html" target="_blank" rel="noopener">개인정보 안내</a></p>`);
+  <p class="ver">${APP.name} ${APP.edition} ${APP.stage}, 버전 ${VERSION} <a href="${DOCS}privacy.html" target="_blank" rel="noopener">개인정보 안내</a></p>`);
 }

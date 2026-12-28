@@ -3,13 +3,14 @@ import { CONFIG, APP } from '../config.js';
 import * as S from './store.js';
 import * as M from './model.js';
 import * as O from './org.js';
+import { LITE } from './brand.js';
 import { RECORD, recordSay, htmlToText, textToDesc, mergeRecord, mergeTitle, parseTitle, googleColor, parseSettings, writeSettings } from './syntax.js';
 import { parse, ymd, addDays, addMonths, today } from './dates.js';
 
 const A = 'https://www.googleapis.com/auth/';
-const SCOPE = { own: A + 'calendar.app.created', list: A + 'calendar.calendarlist.readonly', edit: A + 'calendar.events', tasks: A + 'tasks' };
+const SCOPE = { own: A + 'calendar.app.created', list: A + 'calendar.calendarlist.readonly', ...(!LITE && { edit: A + 'calendar.events', tasks: A + 'tasks' }) };
 const VIEW = A + 'calendar.events.readonly'; // 2.8까지 받던 권한. 수정을 새로 허용하지 않은 사람은 이것으로 보기만 한다
-const TK = 'planner-token', NAME = APP.name, ABOUT = `${NAME}의 기록이 담기는 캘린더`;
+const TK = LITE ? 'planner-share-token' : 'planner-token', NAME = APP.name, ABOUT = `${NAME}의 기록이 담기는 캘린더`;
 
 export const status = { state: 'off', msg: '', at: 0, both: 0, clash: 0, denied: 0, missing: 0, norevive: 0 }; // off, ok, busy, wait(다시 연결), offline, error
 let token = null, tell = () => {};
@@ -40,7 +41,8 @@ export async function connect({ again, partial } = {}) { // 구글 창은 사용
   if (!globalThis.google?.accounts?.oauth2) await loadGis();
   const r = await new Promise((ok, no) => {
     google.accounts.oauth2.initTokenClient({
-      client_id: CONFIG.googleClientId, scope: Object.values(SCOPE).join(' '),
+      client_id: CONFIG.googleClientId, scope: Object.values(SCOPE).join(' '), ...(LITE && { include_granted_scopes: false }), // 공유판은 전에 다른 주소에서 준 권한도 이어받지 않는다
+     
       callback: x => x.error ? no(new Error(x.error)) : ok(x), error_callback: x => no(new Error(x.type)),
     }).requestAccessToken(again ? { prompt: 'consent', login_hint: S.meta.account || tried } : linked() ? { prompt: '', login_hint: S.meta.account } : { prompt: 'select_account' });
   });
@@ -60,7 +62,7 @@ export async function accept(email, fresh) { // 다른 계정으로 바꾸면: f
     for (const [k, r] of [...S.recs]) if (r.src === 'main' || r.gone) { S.recs.delete(k); S.later(k); } else { r.b = null; r.gid = null; delete r.etag; delete r.list; S.later(k); }
     delete S.meta.cal; delete S.meta.since; delete S.meta.lists; delete S.meta.tasksAt;
   }
-  S.meta.account = S.meta.last = email; S.meta.tasksOn = has(SCOPE.tasks); S.meta.writeOn = has(SCOPE.edit); S.meta.readOn = S.meta.writeOn || has(VIEW); S.saveMeta();
+  S.meta.account = S.meta.last = email; S.meta.tasksOn = !LITE && has(SCOPE.tasks); S.meta.writeOn = !LITE && has(SCOPE.edit); S.meta.readOn = S.meta.writeOn || !LITE && has(VIEW); S.saveMeta();
   try { sessionStorage.setItem(TK, JSON.stringify(token)); } catch (_) {}
   say('ok'); return sync(true);
 }

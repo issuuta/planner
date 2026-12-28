@@ -4,7 +4,7 @@ import * as M from './model.js';
 import * as G from './google.js';
 import * as V from './views.js';
 import { writeTitle, mergeText, MEAL } from './syntax.js';
-import { BASE, BRAND, INK } from './brand.js';
+import { BASE, BRAND, INK, LITE } from './brand.js';
 import * as O from './org.js';
 import { today, addDays, addMonths, isDate, parse, daysBetween, ymd, pad, weekStart } from './dates.js';
 
@@ -433,4 +433,4 @@ await S.open(); route(true);
 if (CONFIG.sample && !S.meta.seeded && !S.recs.size) { const { fill } = await import('./sample.js'); typing = true; fill(); typing = false; S.forgetUndo(); S.meta.seeded = S.meta.sample = 1; S.saveMeta(); }
 render(); if (!closed && !G.linked() && !pref('hello')) { pref('hello', 1); open(V.helloSheet()); }
 G.boot(); G.warm(); fresh(); G.lookAt(st.date);
-if ('serviceWorker' in navigator && location.protocol === 'https:' && !CONFIG.sample) navigator.serviceWorker.register(BASE + 'sw.js').then(() => BRAND && navigator.serviceWorker.ready.then(r => r.active.postMessage({ keep: [location.pathname, new URL(`${BASE}brands/${INK}`, location.href).pathname] }))).catch(() => {});
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !CONFIG.sample) navigator.serviceWorker.register(BASE + 'sw.js').then(() => (BRAND || LITE) && navigator.serviceWorker.ready.then(r => r.active.postMessage({ keep: [location.pathname, ...(BRAND ? [new URL(`${BASE}brands/${INK}`, location.href).pathname] : [])] }))).catch(() => {});

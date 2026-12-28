@@ -2,7 +2,8 @@
 //   한 건: { key, src: cal(앱 캘린더) | main(다른 캘린더, 허용했을 때만 고침) | task(할 일) | set(설정), gid(구글 번호),
 //           f: 지금 내용, b: 구글에 있는 것으로 아는 내용(없으면 아직 안 보냄), gone: 지움, etag ... }
 import { mergeRecord } from './syntax.js';
-const DB = 'planner', LS = 'planner-fallback';
+import { LITE } from './brand.js';
+const DB = LITE ? 'planner-share' : 'planner', LS = LITE ? 'planner-share-fallback' : 'planner-fallback'; // 같은 브라우저에서 둘을 함께 써도 사본이 섞이지 않는다
 export const recs = new Map();
 export const meta = {};
 let db = null, saving = new Set(), timer = 0, version = 0;
