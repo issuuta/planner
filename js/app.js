@@ -11,7 +11,7 @@ import { today, addDays, addMonths, isDate, parse, daysBetween, ymd, pad, weekSt
 const app = document.getElementById('app'), dlg = document.getElementById('dlg'), toastEl = document.getElementById('toast');
 const root = document.documentElement;
 const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem('planner-' + k); localStorage.setItem('planner-' + k, v); } catch (_) {} return null; };
-const st = { view: 'month', date: today(), on: '', tool: null, tray: false, side: pref('side') !== '0', plain: pref('plain') || '', cover: pref('cover') || V.COVERS[0][1], mode: '' };
+const st = { view: 'month', date: today(), tool: null, tray: false, side: pref('side') !== '0', plain: pref('plain') || '', cover: pref('cover') || V.COVERS[0][1], mode: '' };
 let ctx = null; // 열려 있는 창이 다루는 것
 
 // ---- 화면 크기: 종이 한 장이 화면에 꼭 맞게 글자까지 함께 키우고 줄인다 ----
@@ -19,10 +19,10 @@ const clamp = (lo, x, hi) => Math.min(hi, Math.max(lo, x));
 function layout() {
   if (V.gated()) { root.style.fontSize = '100px'; root.style.setProperty('--cover', V.COVERS[0][1]); root.dataset.plain = ''; root.className = innerWidth <= 860 ? 'gated narrow' : 'gated'; return; }
   root.classList.remove('gated', 'narrow');
-  const w = innerWidth, h = innerHeight, dh = 944, phone = w < 700 || h < 520, wide = w >= 1000 && w > h * 1.15;
-  st.mode = phone ? 'phone' : wide ? 'spread' : 'one';
-  const tall = st.mode === 'one' && st.view !== 'day' && w < h * 1.1;
-  const u = phone ? 1 : st.view === 'day' ? wide ? clamp(.74, Math.min(w / 1262, h / dh), 1.6) : clamp(.85, Math.min(w / 680, h / dh), 1.5) : tall ? clamp(.8, Math.min(w / 848, h / 1000), 1.4) : st.side ? clamp(.62, Math.min(w / 1108, h / 706), 1.8) : clamp(.7, Math.min(w / 846, h / 706), 1.8);
+  const w = innerWidth, h = innerHeight, phone = w < 700 || h < 520, wide = w >= 1000 && w > h * 1.15;
+  st.mode = phone ? 'phone' : 'one';
+  const tall = !phone && !wide && w < h * 1.1;
+  const u = phone ? 1 : tall ? clamp(.8, Math.min(w / 848, h / 1000), 1.4) : st.side ? clamp(.62, Math.min(w / 1108, h / 706), 1.8) : clamp(.7, Math.min(w / 846, h / 706), 1.8);
   root.style.fontSize = (u * 100).toFixed(2) + 'px'; root.style.setProperty('--cover', st.cover); root.dataset.plain = st.plain ? '1' : '';
   root.classList.toggle('phone', phone); root.classList.toggle('tall', tall); root.classList.toggle('marking', marking()); root.classList.toggle('tool-on', st.tool !== null && st.view === 'day');
 }
@@ -35,7 +35,7 @@ function route(start) {
   if (back && m && isDate(m[2])) { st.view = m[1]; st.date = m[2]; } else { st.view = 'month'; st.date = today(); if (m) try { history.replaceState(null, '', location.pathname + location.search); } catch (_) {} }
 }
 function go(view, date, deeper) { // deeper: 한 단계 안으로 들어갈 때. 뒤로 가면 보던 달이나 주로 돌아온다
-  st.view = view; st.date = date; st.on = st.evAll = '';
+  st.view = view; st.date = date; st.evAll = '';
   const h = `#${view}-${date}`; if (location.hash !== h) { try { history[deeper ? 'pushState' : 'replaceState'](null, '', h); } catch (_) { location.hash = h; } }
   render(); G.lookAt(date);
 }
@@ -98,7 +98,7 @@ function ask(title, fields, label, ok) { open(V.askSheet(title, fields, label), 
 
 let install = null; // 안드로이드 크롬이 건네준 설치 창
 addEventListener('beforeinstallprompt', e => { if (V.device() !== 'android') return; e.preventDefault(); install = e; });
-const act = () => st.on || st.date; // 두 쪽 가운데 마지막으로 만진 날
+const act = () => st.date;
 function find(refText) {
   const [d, type, key, line, t] = JSON.parse(refText);
   const pool = d ? M.day(d).items : [...M.undated(), ...M.month(st.date.slice(0, 7) + '-01', type)];
@@ -117,7 +117,7 @@ function openEvent(key) {
   eventForm(all ? { ...base, all, from: f.s, to: f.e > f.s ? addDays(f.e, -1) : f.s } : { ...base, from: ymd(new Date(f.s)), to: ymd(new Date(f.e)), s: hhmm(f.s), e: hhmm(f.e) });
 }
 // 지금 펼쳐 둔 첫날과 마지막 날
-const span = () => { const a = st.view === 'month' ? st.date.slice(0, 7) + '-01' : st.view === 'week' ? weekStart(st.date) : st.date; return [a, st.view === 'month' ? addDays(addMonths(a, 1), -1) : addDays(a, st.view === 'week' ? 6 : st.mode === 'spread' ? 1 : 0)]; };
+const span = () => { const a = st.view === 'month' ? st.date.slice(0, 7) + '-01' : st.view === 'week' ? weekStart(st.date) : st.date; return [a, st.view === 'month' ? addDays(addMonths(a, 1), -1) : addDays(a, st.view === 'week' ? 6 : 0)]; };
 const shows = (from, to = from) => { const [a, z] = span(); return from <= z && to >= a; };
 function eventForm(b) {
   open(V.entrySheet(b), { b, ok() {
@@ -170,14 +170,14 @@ function whose(r) { const n = S.waiting(); open(V.menuSheet('다른 구글 계�
 function enter(fresh) { const { r } = ctx, n = S.waiting(), first = !G.linked(); ctx = null; close(); G.accept(r.email, fresh); joined(fresh ? 0 : n, first); }
 
 // ---- 누르기 ----
-const step = n => st.view === 'month' ? addMonths(st.date, n) : addDays(st.date, n * (st.view === 'week' ? 7 : st.mode === 'spread' ? 2 : 1));
+const step = n => st.view === 'month' ? addMonths(st.date, n) : addDays(st.date, n * (st.view === 'week' ? 7 : 1));
 const lists = { goal: () => M.month(st.date.slice(0, 7) + '-01', 'goal'), month: () => M.month(st.date.slice(0, 7) + '-01', 'month'), undated: () => M.allUndated(), tasks: () => M.tasks(...span()) };
 const showList = what => open(V.listSheet(what, lists[what](), what === 'tasks' && `${st.view === 'month' ? `${+st.date.slice(5, 7)}월` : '이 주'}의 할 일`, ctx?.kind === 'list' && ctx.what === what && dlg.querySelector('.fold')?.open), { kind: 'list', what });
 const URLS = /https?:\/\/[^\s<]+[^\s<.,)]/;
 const acts = {
   view: b => go(b.dataset.view, st.date), today: () => go(st.view, today()), prev: () => go(st.view, step(-1)), next: () => go(st.view, step(1)),
   open(b) { // 달에서 누르면 그 주로, 주에서 누르면 그 날로
-    const d = b.dataset.day, week = st.view === 'month'; go(week ? 'week' : 'day', d, true); scrollTo(0, 0);
+    const d = b.dataset.day, week = st.view === 'month'; go(week ? 'week' : 'day', d, st.view !== 'day'); scrollTo(0, 0);
     if (week && st.mode === 'phone' && d !== weekStart(d)) app.querySelector(`.wd[data-day="${d}"]`)?.scrollIntoView?.();
   }, views() { go(V.nextView(st.view), st.date); scrollTo(0, 0); }, // 누를 때마다 월간, 주간, 일간으로 돈다
   'pick-day': b => ask('어느 날을 펼칠까요?', [{ id: 'd', label: '날짜', type: 'date', value: b.dataset.day }], '펼치기', () => { if (!isDate(val('d'))) return err('날짜를 골라 주세요'); const d = val('d'); close(); go('day', d); }),
@@ -342,7 +342,6 @@ document.addEventListener('click', e => { if (swallow && e.detail) { swallow = f
 const minuteAt = (six, x) => { const r = six.getBoundingClientRect(); return six.dataset.h * 60 + Math.min(5, Math.max(0, Math.floor((x - r.left) / r.width * 6))) * 10; };
 const marking = () => st.view === 'day' && st.tool !== null && st.tool !== 't' && st.tool !== MEAL;
 app.addEventListener('pointerdown', e => {
-  const page = e.target.closest?.('.page.day'); if (page && page.dataset.day !== act()) { st.on = page.dataset.day; const i = app.querySelector('.ink i'); if (i) i.style.background = M.penColor(st.on); }
   if (st.tool === null || e.button) return;
   const six = e.target.closest?.('.six'), box = six?.closest('.tt'); if (!box || box.classList.contains('mini')) return;
   document.activeElement?.blur?.(); e.preventDefault();
