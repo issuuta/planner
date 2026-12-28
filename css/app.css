@@ -97,13 +97,18 @@ svg { display: block; }
 .stk > span { flex: none; width: .62rem; display: flex; } .stk i { display: block; height: .064rem; min-width: .03rem; border-radius: .032rem; background: var(--k); margin-right: -.004rem; }
 .stk small { flex: 1; text-align: right; font: 600 .072rem/.08rem var(--num); color: var(--pale); white-space: nowrap; }
 .sheet > .wm { position: absolute; right: .2rem; bottom: .1rem; }
-aside { position: absolute; left: 7.25rem; top: .27rem; bottom: .27rem; width: 2.55rem; padding-left: .13rem; border-left: .01rem solid #ECECE5; display: flex; flex-direction: column; justify-content: space-between; }
+/* 오른쪽 칸은 왼쪽 달력의 굵은 선과 같은 높이의 선에서 시작한다. 선 위는 브랜드 로고 자리이고, 브랜드가 없으면 비워 둔다 */
+aside { --top: .88rem; position: absolute; left: 7.25rem; top: var(--top); bottom: .26rem; width: 2.55rem; padding-left: .13rem; padding-top: .12rem; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: #D9D7CE transparent; }
+.month aside { --top: .982rem; } aside > section { flex: none; }
+aside::before { content: ""; position: absolute; left: .13rem; right: 0; top: 0; height: .013rem; background: var(--rule); }
+:root:not(.phone) .s-sum { display: flex; flex-wrap: wrap; align-items: center; } :root:not(.phone) .s-sum .tape { margin: 0; } :root:not(.phone) .s-sum .total { margin-left: auto; font-size: .3rem; line-height: .3rem; } :root:not(.phone) .s-sum small { font-size: .17rem; } :root:not(.phone) .s-sum dl { width: 100%; }
+.tt1 { display: flex; align-items: flex-start; } .tt1 .plus { margin-left: auto; width: .24rem; height: .19rem; display: flex; align-items: center; justify-content: flex-end; color: #5C5A55; } .tt1 .plus .ic { width: .13rem; height: .13rem; }
 .tape { display: inline-block; position: relative; height: .19rem; margin: 0 0 .03rem 0; padding: 0 .32rem 0 .065rem; font: 900 .08rem/.19rem var(--num); letter-spacing: .09em; color: #4A4744; --a: var(--k); white-space: nowrap; }
 .tape::before { content: ""; position: absolute; inset: .005rem 0; background: var(--k) repeating-linear-gradient(-52deg, rgba(255, 255, 255, 0) 0, rgba(255, 255, 255, 0) .035rem, rgba(255, 255, 255, .42) .035rem, rgba(255, 255, 255, .42) .07rem); opacity: .62; transform: rotate(-.8deg); }
 .tape span { position: relative; }
 .ck { display: flex; align-items: center; height: .285rem; border-bottom: .01rem solid var(--line); padding-left: .04rem; }
 .ck.dash { height: .23rem; border-bottom-style: dotted; }
-:root:not(.phone) .tight .ck { height: .235rem; } :root:not(.phone) .tight .ck.dash { height: .192rem; }
+:root:not(.phone) .tight .ck { height: .218rem; } :root:not(.phone) .tight .ck .ln { height: .21rem; line-height: .21rem; } :root:not(.phone) .tight .ck.dash, :root:not(.phone) .tight .ck.dash .ln { height: .182rem; line-height: .175rem; }
 .sq { flex: none; width: .135rem; height: .135rem; border-radius: .03rem; border: .013rem solid #C4C3BC; color: var(--rose); margin-right: .075rem; background: #FCFCF8; }
 .sq { display: block; } .ck.done .sq, .sq.done { background: #F3C6CB; border-color: #C9717B; } .sq.off { opacity: 0; } .ck:focus-within .sq.off { opacity: .6; }
 .ck .ln { flex: 1 1 0; min-width: 0; font: 400 .155rem/.27rem var(--hand); height: .27rem; } .ck.dash .ln { font-size: .13rem; line-height: .22rem; height: .22rem; } .ck.dash .sq { width: .12rem; height: .12rem; }
@@ -154,7 +159,7 @@ aside { position: absolute; left: 7.25rem; top: .27rem; bottom: .27rem; width: 2
 .ws { height: .17rem; font: 900 .105rem/.17rem var(--num); color: var(--pen); text-align: right; }
 .wt { display: block; width: 100%; } .tt.mini { position: static; height: 3.06rem; } .mini .hr { height: .1275rem; } .mini .hn { width: .13rem; font: 700 .062rem/.12rem var(--num); color: #8F8E88; text-align: left; }
 .mini .seg::before { left: 0 !important; right: 0 !important; top: .012rem !important; bottom: .012rem !important; border-radius: .015rem !important; } .mini .ln2 { height: .01rem; margin: 0; }
-.week aside, .day aside { justify-content: flex-start; gap: .13rem; }
+.week aside, .day aside { justify-content: flex-start; gap: .12rem; }
 .week aside .total, .day .total { font-size: .36rem; line-height: .42rem; }
 .sheet dl div { display: flex; align-items: center; height: .2rem; font: 400 .13rem/.2rem var(--hand); } .sheet dt { width: .42rem; padding-left: .04rem; overflow: hidden; white-space: nowrap; } .sheet dd { flex: 1; } .sheet dd i { display: block; height: .075rem; border-radius: .04rem; background: var(--k); min-width: .04rem; } .sheet dd:last-child { flex: none; width: .52rem; text-align: right; font: 700 .085rem/.2rem var(--num); color: var(--soft); }
 .hw > div { display: flex; align-items: center; height: .21rem; font: 400 .13rem/.2rem var(--hand); } .hw span { width: .62rem; padding-left: .04rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .hw small { flex: 1; text-align: center; font: 800 .066rem/.2rem var(--num); color: #9C9B95; } .hw .dot::before { width: .1rem; height: .1rem; margin: -.05rem 0 0 -.05rem; }
@@ -180,13 +185,13 @@ aside { position: absolute; left: 7.25rem; top: .27rem; bottom: .27rem; width: 2
 .s-tt { position: relative; flex: none; width: 3.52rem; } .s-tt .tt { margin-right: .5rem; border-top: .01rem solid var(--line); } .s-tt .sec { margin-right: .5rem; } .day .hr { height: .1775rem; border-bottom-color: #E6E5DD; } .day .hn { width: .2rem; text-align: left; padding-left: .03rem; font: 700 .078rem/.17rem var(--num); color: #7B7972; } .day .six { border-color: #E6E5DD; }
 .day .seg:not(.meal)::before, .day .pre-seg::before { top: .018rem; bottom: .016rem; border-radius: .02rem; } .day .seg span { font-size: .128rem; line-height: .172rem; } .day .seg.thin span { display: none; } .day .seg.thin:not(.meal)::before { top: .008rem; bottom: .008rem; } .day .fork { width: .16rem; height: .16rem; }
 .pens { position: absolute; right: 0; top: .2rem; width: .42rem; } .pens hr { border: 0; height: .01rem; background: #E6E5DF; margin: .05rem .06rem; } .pens .mk0 { width: .42rem; height: .245rem; margin: 0; padding: .05rem 0; } .pens .mkr { width: .42rem; height: .145rem; } .pens .tb { min-height: .3rem; padding: .02rem 0; border-radius: .06rem; font-size: .08rem; } .pens .tb .ic:not(:last-child), .pens .tb .fork:not(:last-child) { width: .18rem; height: .18rem; } .pens .rub i { width: .34rem; height: .15rem; } .pens .ink i { width: .17rem; height: .17rem; }
-.dd b { color: var(--pen); } .dlyt { display: block; width: 100%; text-align: left; } .dlyt span { display: block; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; max-height: .8rem; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; font: 400 .135rem/.2rem var(--hand); padding: 0 .04rem; } .dlyt .quiet { font-size: .118rem; color: #A9A8A1; }
+.dd b { color: var(--pen); } .dlyt { display: block; width: 100%; text-align: left; } .dlyt span { display: block; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--cl, 4); max-height: calc(.2rem * var(--cl, 4)); overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; font: 400 .135rem/.2rem var(--hand); padding: 0 .04rem; } .dlyt .quiet { font-size: .118rem; color: #A9A8A1; }
 .day aside .sec { height: .2rem; margin-bottom: .02rem; } .day aside .hbs { gap: 0 .14rem; flex-wrap: wrap; padding-left: .04rem; } .day aside .hb { line-height: .22rem; } .slots { display: flex; gap: .07rem; padding: .05rem 0 .02rem; } .note { flex: 0 1 .8rem; min-width: 0; height: .56rem; padding: .07rem .05rem .03rem; } .note span { max-height: .34rem; font-size: .125rem; line-height: .155rem; }
 
 /* 세로로 든 패드: 오른쪽 칸을 아래로 */
 .tall .sheet { width: 7.38rem; height: auto; min-height: 9.4rem; padding-top: 6.2rem; }
 .tall .sheet.wide { min-height: 6.4rem; }
-.tall aside { position: static; width: auto; margin: 0 .22rem .4rem; padding: .12rem 0 0; border: 0; border-top: .013rem solid var(--rule); flex-direction: row; flex-wrap: wrap; justify-content: space-between; }
+.tall aside::before, .phone aside::before { content: none; } .tall aside { position: static; overflow: visible; width: auto; margin: 0 .22rem .4rem; padding: .12rem 0 0; border: 0; border-top: .013rem solid var(--rule); flex-direction: row; flex-wrap: wrap; justify-content: space-between; }
 .tall aside section { width: 48%; margin-bottom: .16rem; }
 
 /* ---- 도구 막대 ---- */
@@ -199,6 +204,7 @@ aside { position: absolute; left: 7.25rem; top: .27rem; bottom: .27rem; width: 2
 .vw.sel svg.ud { display: inline-block; width: .09rem; height: .09rem; margin-left: .03rem; vertical-align: -.018rem; fill: none; stroke: #fff; stroke-width: 1.4; opacity: .85; }
 .tb { display: block; width: 100%; min-height: .34rem; padding: .045rem 0; text-align: center; font: 500 .088rem/.12rem var(--ui); border-radius: .1rem; } .tb .ic, .tb .fork { width: .25rem; height: .25rem; margin: 0 auto; }
 .tb span { display: block; } .tb .ic:not(:last-child), .tb .fork:not(:last-child) { width: .225rem; height: .225rem; } .tb[aria-pressed=true], .tb.act { background: #F0E6DF; }
+.dnav { margin: 0 -.05rem .05rem; padding: .085rem 0 .02rem; border-bottom: .01rem solid #E6E5DF; } .dpn { display: flex; margin-top: .015rem; } .dnav .tb { flex: 1 1 0; min-width: 0; min-height: .33rem; padding: 0; border-radius: 0; display: flex; align-items: center; justify-content: center; } .dnav .tb .ic { width: .2rem; height: .2rem; margin: 0; } .dnav .tb + .tb { position: relative; } .dnav .tb + .tb::before { content: ""; position: absolute; left: 0; top: .09rem; bottom: .09rem; width: .01rem; background: #E6E5DF; } .dnav .cald { margin: 0 auto; }
 .cald { display: block; width: 100%; margin: .055rem auto .03rem; text-align: center; white-space: nowrap; } .cald b { display: block; width: .33rem; margin: 0 auto; border-radius: .035rem; background: #fff; border-top: .055rem solid #C24A52; box-shadow: 0 .005rem .025rem rgba(60, 50, 40, .4); font: 800 .125rem/.18rem var(--num); } .cald.wide b { width: .46rem; font-size: .115rem; } .cald small { display: block; font: 500 .088rem/.12rem var(--ui); padding-top: .03rem; }
 .ink i { display: block; width: .22rem; height: .22rem; border-radius: 50%; margin: .02rem auto; box-shadow: 0 0 0 .02rem #fff, 0 0 0 .055rem #C9D5EA; }
 .mk0 { display: block; width: .6rem; height: .298rem; margin-left: .025rem; padding: .06rem 0; transition: transform .12s; } .mkr { width: .57rem; height: .17rem; } .mkr .c { fill: var(--k); } .mkr .g { stroke: #fff; stroke-width: 1.3; stroke-linecap: round; opacity: .65; fill: none; } .mkr .w { fill: #EFEFEC; stroke: #DDDCD7; stroke-width: .6; }
@@ -216,7 +222,7 @@ aside { position: absolute; left: 7.25rem; top: .27rem; bottom: .27rem; width: 2
 .phone .cal { position: static; width: auto; } .phone .mg { height: auto; } .phone .mc { height: 98px; padding: 6px 3px 0 4px; } .phone .dn { font-size: 18px; } .phone .mc .dn { height: 26px; line-height: 22px; overflow: hidden; } .phone .mc.now .dn { overflow: visible; } .phone .wk span { font-size: 9px; }
 .phone .mc .stamp { position: static; transform: none; height: 12px; margin: 0 1px 2px 0; font-size: 6.5px; line-height: 10px; padding: 0 1px; text-align: center; overflow: hidden; border-width: 1px; } .phone .hol { display: none; }
 .phone .stk { left: 4px; right: 4px; bottom: 6px; display: block; height: 17px; } .phone .mc .stk { bottom: 2px; height: 5px; overflow: hidden; } .phone .mc .stk i { height: 4px; } .phone .stk > span { width: 100%; overflow: hidden; } .phone .stk small { display: block; font-size: 8px; line-height: 11px; text-align: left; }
-.phone aside { position: static; width: auto; padding: 0; border: 0; display: block; } .phone aside section { margin-top: 20px; } .phone .tape { font-size: 10px; height: 22px; line-height: 22px; }
+.phone aside { position: static; width: auto; padding: 0; border: 0; display: block; overflow: visible; } .phone aside section { margin-top: 20px; } .phone .tape { font-size: 10px; height: 22px; line-height: 22px; }
 .phone .ck, .phone .ck.dash { height: 40px; } .phone .ck .ln, .phone .ck.dash .ln { font-size: 18px; line-height: 38px; height: 38px; } .phone .sq, .phone .ck.dash .sq { border-radius: 4px; border-width: 1.3px; width: 20px; height: 20px; margin-right: 10px; }
 .phone .when { width: 52px; border-radius: 5px; font-size: 14px; line-height: 26px; } .phone .cksep { height: 30px; font-size: 11.5px; line-height: 30px; }
 .phone .dds li, .phone .mm li { font-size: 17px; line-height: 36px; height: 36px; } .phone .ghost { font-size: 15px; line-height: 34px; }
@@ -313,9 +319,9 @@ dialog::backdrop { background: rgba(58, 50, 44, .42); }
 .narrow .gp h1 { font-size: 32px; } .narrow .gsub { margin-bottom: 12px; } .narrow .gp .lead { font-size: 19px; line-height: 28px; margin-bottom: 18px; } .narrow .gp .fine { margin-top: 16px; }
 
 /* ---- 브랜드 주소의 로고: 언제나 종이의 오른쪽 위, 본문 여백에 맞춘다. 한 줄로 그은 선 위에서는 종이색으로 선을 끊는다 ---- */
-.blogo { position: absolute; z-index: 2; box-sizing: content-box; right: .2rem; top: .27rem; width: calc(var(--bw) * 1rem); height: calc(var(--bh) * 1rem); object-fit: contain; object-position: 100% 50%; pointer-events: none; }
+.blogo { position: absolute; z-index: 2; box-sizing: content-box; right: .2rem; top: calc(.62rem - var(--bh) * .5rem); width: calc(var(--bw) * 1rem); height: calc(var(--bh) * 1rem); object-fit: contain; object-position: 100% 50%; pointer-events: none; }
 .blogo.gray { filter: grayscale(1) sepia(.12) brightness(.9); opacity: .8; }
-.sheet.wide .blogo, .tall .sheet .blogo { right: .24rem; top: .46rem; }
+.sheet.wide .blogo, .tall .sheet .blogo { right: .24rem; }
 .gate .blogo { right: 40px; top: 32px; width: calc(var(--bw) * 150px); height: calc(var(--bh) * 150px); }
 .phone .sheet .blogo { right: 12px; top: 31px; }
 .phone[data-brand] .mh h2 { font-size: 42px; } .phone[data-brand][data-plain="1"] .mh h2 { font-size: 35px; }
