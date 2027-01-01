@@ -11,6 +11,9 @@ const A = 'https://www.googleapis.com/auth/';
 const SCOPE = { own: A + 'calendar.app.created', list: A + 'calendar.calendarlist.readonly', ...(!LITE && { edit: A + 'calendar.events', tasks: A + 'tasks' }) };
 const VIEW = A + 'calendar.events.readonly'; // 2.8까지 받던 권한. 수정을 새로 허용하지 않은 사람은 이것으로 보기만 한다
 const TK = LITE ? 'planner-share-token' : 'planner-token', NAME = APP.name, ABOUT = `${NAME}의 기록이 담기는 캘린더`;
+const WAS = APP.was || [], isOld = c => WAS.some(n => c.summary === n || c.description?.includes(`${n}의 기록`)), isOurs = c => isOld(c) || c.summary === NAME || !!c.description?.includes(`${NAME}의 기록`);
+// 화면에 적을 캘린더 이름: 구글에 실제로 있는 이름. 이름을 적어 두기 전부터 쓰던 기기는 예전 이름이다
+export const calName = () => S.meta.calName || (S.meta.cal && WAS[0] || NAME);
 
 export const status = { state: 'off', msg: '', at: 0, both: 0, clash: 0, denied: 0, missing: 0, norevive: 0 }; // off, ok, busy, wait(다시 연결), offline, error
 let token = null, tell = () => {};
@@ -60,7 +63,7 @@ export async function accept(email, fresh) { // 다른 계정으로 바꾸면: f
   if (S.meta.last && S.meta.last !== email) {
     if (fresh) await S.wipe();
     for (const [k, r] of [...S.recs]) if (r.src === 'main' || r.gone) { S.recs.delete(k); S.later(k); } else { r.b = null; r.gid = null; delete r.etag; delete r.list; S.later(k); }
-    delete S.meta.cal; delete S.meta.since; delete S.meta.lists; delete S.meta.tasksAt;
+    delete S.meta.cal; delete S.meta.calName; delete S.meta.since; delete S.meta.lists; delete S.meta.tasksAt;
   }
   S.meta.account = S.meta.last = email; S.meta.tasksOn = !LITE && has(SCOPE.tasks); S.meta.writeOn = !LITE && has(SCOPE.edit); S.meta.readOn = S.meta.writeOn || !LITE && has(VIEW); S.saveMeta();
   try { sessionStorage.setItem(TK, JSON.stringify(token)); } catch (_) {}
@@ -179,16 +182,16 @@ async function pullNew(id, from, to) { // 지난번 뒤로 바뀐 것만 (지운
 }
 async function openCalendar(all) {
   const mine = all.filter(c => c.accessRole === 'owner' && !c.primary && !c.deleted);
-  let c = mine.find(x => x.id === S.meta.cal) || mine.filter(x => x.summary === NAME || x.description?.includes(`${NAME}의 기록`)).sort((a, b) => a.id < b.id ? -1 : 1)[0];
+  let c = mine.find(x => x.id === S.meta.cal) || mine.filter(isOurs).sort((a, b) => isOld(b) - isOld(a) || (a.id < b.id ? -1 : 1))[0]; // 예전 이름의 캘린더가 있으면 새로 만들지 않고 그것을 이어 쓴다. 이름은 바꾸지 않는다
   if (c && S.meta.cal !== c.id && S.meta.cal) { detach(); delete S.meta.since; }
   if (!c) {
     if (S.meta.cal) throw Object.assign(new Error('nocal'), { code: 404 }); // 지운 캘린더를 말없이 다시 만들지 않는다
     c = await api(G + 'calendars', 'POST', { summary: NAME, description: S.recs.get('settings')?.f.desc || writeSettings(ABOUT, parseSettings('')), timeZone: zone() });
   }
-  S.meta.cal = c.id; S.saveMeta(); return c;
+  S.meta.cal = c.id; S.meta.calName = c.summary || NAME; S.saveMeta(); return c;
 }
 function detach() { for (const r of S.recs.values()) if (r.src === 'cal' || r.src === 'set') { r.b = null; r.gid = null; delete r.etag; S.later(r.key); } }
-export function remakeCalendar() { detach(); delete S.meta.cal; delete S.meta.since; S.saveMeta(); return sync(true); }
+export function remakeCalendar() { detach(); delete S.meta.cal; delete S.meta.calName; delete S.meta.since; S.saveMeta(); return sync(true); }
 
 async function syncSettings(id) {
   const c = await api(cals(id)), theirs = { desc: c.description || '' }; let r = S.recs.get('settings');

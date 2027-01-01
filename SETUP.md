@@ -9,7 +9,7 @@
    - https://console.cloud.google.com/apis/library/calendar-json.googleapis.com
    - https://console.cloud.google.com/apis/library/tasks.googleapis.com
 3. **앱 정보:** https://console.cloud.google.com/auth/overview 에서 **Get started**를 누릅니다.
-   - App name은 `이슈타 플래너 2027`. 괄호 속 "구글 캘린더 스킨"은 넣지 않습니다. 구글은 로그인 화면의 앱 이름에 구글 제품 이름을 쓰지 못하게 합니다.
+   - App name은 `이슈타 고플래너 2027`. 괄호 속 "구글 캘린더 스킨"은 넣지 않습니다. 구글은 로그인 화면의 앱 이름에 구글 제품 이름을 쓰지 못하게 합니다.
    - Audience는 **External**.
    - **User support email은 로그인 화면에서 다른 사람에게 보입니다.** 개인 메일을 보이고 싶지 않으면 앱용 메일을 따로 만들어 쓰세요.
    - 정책 동의는 직접 읽고 체크합니다.

@@ -1,5 +1,5 @@
 {
-  "name": "이슈타 플래너 2027 (구글 캘린더 스킨)", "short_name": "이슈타 플래너", "lang": "ko", "id": "/planner/", "start_url": "./", "scope": "./", "display": "standalone",
+  "name": "이슈타 고플래너 2027 (구글 캘린더 스킨)", "short_name": "고플래너", "lang": "ko", "id": "/planner/", "start_url": "./", "scope": "./", "display": "standalone",
   "background_color": "#DFDBD2", "theme_color": "#DFDBD2", "description": "내 구글 캘린더에 입히는 플래너 스킨",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
